@@ -11,8 +11,10 @@ import {
   useCreateSale,
   useFailureReporting,
   useLocalStorage,
+  useOrderDetail,
   useSaleFormDefaults,
 } from '@/hooks';
+import { isOrderResponse } from '@/predicates';
 import { SaleFormValues } from '@/types';
 import { Checkbox, ModalContent, ModalFooter } from '@heroui/react';
 import axios from 'axios';
@@ -74,6 +76,12 @@ function SaleForm({
     reValidateMode: 'onChange',
   });
   const createSale = useCreateSale();
+  const { data: order } = useOrderDetail(locationId, orderId);
+  const availableQuantity = isOrderResponse(order)
+    ? order.quantity -
+      order.soldQuantity +
+      (saleId ? Number(defaultValues.quantity) || 0 : 0)
+    : undefined;
   const { failure, recordFailure } = useFailureReporting({
     action: saleId ? 'sale_update' : 'sale_create',
     locationId,
@@ -131,6 +139,9 @@ function SaleForm({
               <SaleQuantity
                 formState={formState}
                 control={control}
+                setValue={setValue}
+                availableQuantity={availableQuantity}
+                isEditing={Boolean(saleId)}
               />
               <div className='flex flex-col gap-2'>
                 <SalePrice

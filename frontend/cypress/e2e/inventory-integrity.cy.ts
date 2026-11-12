@@ -39,7 +39,7 @@ describe('inventory integrity', () => {
     deleteItemViaApi(itemName);
   });
 
-  it('rejects a sale larger than the remaining stock', () => {
+  it('stops a sale larger than the remaining stock before saving', () => {
     const itemName = createTestName('Stock Item');
     const firstVendor = createTestName('Stock Vendor');
     const secondVendor = createTestName('Overstock Vendor');
@@ -47,17 +47,18 @@ describe('inventory integrity', () => {
     addSale(itemName, firstVendor, 9, 150, 1350);
 
     cy.dataCy('sales-add-sale-button').click();
-    cy.intercept('POST', `${NEXT_SALES}/*`).as('oversell');
+    cy.intercept('POST', `${NEXT_SALES}/*`, cy.spy().as('saleRequest'));
+    cy.contains('1 left in stock').should('exist');
     cy.dataCy('sale-vendor-input').type(secondVendor).blur();
     cy.dataCy('sale-quantity-input').type('2');
     cy.dataCy('sale-price-input').clear().type('150');
     cy.dataCy('sale-amount-paid-input').type('150');
     cy.dataCy('create-button').click();
-    cy.wait('@oversell').its('response.statusCode').should('eq', 400);
-    cy.contains('Sale quantity cannot exceed the remaining stock.').should(
-      'exist'
-    );
-    cy.dataCy('sales-form-title').should('exist');
+    cy.contains('Only 1 left in stock.').should('exist');
+    cy.get('@saleRequest').should('not.have.been.called');
+    cy.dataCy('sale-quantity-sell-all').click();
+    cy.dataCy('sale-quantity-input').should('have.value', '1');
+    cy.contains('Only 1 left in stock.').should('not.exist');
     cy.dataCy('cancel-button').click();
 
     deleteSale(firstVendor);
@@ -69,14 +70,28 @@ describe('inventory integrity', () => {
     const itemName = createTestName('Reported Friction Item');
     const firstVendor = createTestName('Reported Friction Vendor');
     const secondVendor = createTestName('Reported Error Vendor');
+    const concurrentVendor = createTestName('Concurrent Vendor');
     addItem(itemName, 10, 100, 150);
     addSale(itemName, firstVendor, 9, 150, 1350);
 
+    // Another session sells the last unit while this form is open, so the
+    // form's stock check passes and only the server rejects the save.
     cy.dataCy('sales-add-sale-button').click();
+    cy.contains('1 left in stock').should('exist');
+    cy.location('pathname').then((pathname) => {
+      const orderId = pathname.split('/')[4];
+      cy.request('POST', `${NEXT_SALES}/${orderId}`, {
+        vendor: concurrentVendor,
+        date: null,
+        quantity: 1,
+        pricePerItem: 150,
+        amountPaid: 150,
+      }).then(({ body }) => cy.wrap(body.id).as('concurrentSaleId'));
+    });
     cy.intercept('POST', `${NEXT_SALES}/*`).as('oversell');
     cy.intercept('POST', NEXT_FRICTION_EVENTS).as('recordFriction');
     cy.dataCy('sale-vendor-input').type(secondVendor).blur();
-    cy.dataCy('sale-quantity-input').type('2');
+    cy.dataCy('sale-quantity-input').type('1');
     cy.dataCy('sale-price-input').clear().type('150');
     cy.dataCy('sale-amount-paid-input').type('150');
     cy.dataCy('create-button').click();
@@ -101,6 +116,12 @@ describe('inventory integrity', () => {
     cy.dataCy('home-locations-button').first().click();
     forItemClick(itemName, '[data-testid="items-view-sales-button"]');
     waitForSalesPageReady();
+    cy.get('@concurrentSaleId').then((saleId) =>
+      cy
+        .request('DELETE', `${NEXT_SALE_DETAIL}/${saleId}`)
+        .its('status')
+        .should('eq', 204)
+    );
     deleteSale(firstVendor);
     returnToItems();
     deleteItemViaApi(itemName);
