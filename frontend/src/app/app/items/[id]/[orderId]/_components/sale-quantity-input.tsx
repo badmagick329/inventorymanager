@@ -78,6 +78,10 @@ export default function SaleQuantity({
                   <button
                     type='button'
                     data-testid='sale-quantity-sell-all'
+                    // Keep focus in Quantity on press. Otherwise the blur
+                    // validates the empty field, its error line pushes this
+                    // button down before mouseup, and the click never lands.
+                    onMouseDown={(event) => event.preventDefault()}
                     className='rounded-sm text-blue-700 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dark:text-blue-400'
                     onClick={() =>
                       setValue('quantity', String(availableQuantity), {

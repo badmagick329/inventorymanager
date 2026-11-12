@@ -85,6 +85,15 @@ describe('SaleQuantity', () => {
     expect(screen.queryByText(/Only .* left in stock/)).toBeNull();
   });
 
+  it('keeps focus in quantity when sell all is pressed', () => {
+    render(<QuantityField availableQuantity={549} />);
+    quantityInput().focus();
+    const pressed = fireEvent.mouseDown(
+      screen.getByTestId('sale-quantity-sell-all')
+    );
+    expect(pressed).toBe(false);
+  });
+
   it('words the limit for the sale being edited', async () => {
     render(
       <QuantityField quantity='1300' availableQuantity={1250} isEditing />
