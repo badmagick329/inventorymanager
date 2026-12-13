@@ -5,7 +5,7 @@ description = "School inventory and sales manager"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-  "django>=5.2.17,<5.3",
+  "django>=5.2.20,<5.3",
   "django-rest-knox>=4.2.0,<5.0.0",
   "django-simple-history>=3.4.0,<4.0.0",
   "djangorestframework>=3.18.2,<4.0.0",
