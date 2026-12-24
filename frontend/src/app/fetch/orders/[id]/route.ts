@@ -4,6 +4,7 @@ import {
   getAuthHeaders,
   handleRouteError,
   jsonResponse,
+  rejectInvalidId,
 } from '@/utils/fetch-route';
 import axios from 'axios';
 
@@ -14,6 +15,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const invalidId = rejectInvalidId(id);
+  if (invalidId) {
+    return invalidId;
+  }
   const url = `${BASE_URL}${API_ORDERS}/${id}`;
   const { headers, errorResponse } = await getAuthHeaders();
   if (errorResponse) {
@@ -37,6 +42,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const invalidId = rejectInvalidId(id);
+  if (invalidId) {
+    return invalidId;
+  }
   const { headers, errorResponse } = await getAuthHeaders();
   if (errorResponse) {
     return errorResponse;

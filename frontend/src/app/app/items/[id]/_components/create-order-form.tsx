@@ -2,8 +2,10 @@ import {
   BlockImplicitSubmit,
   CancelButton,
   CreateButton,
+  FormError,
+  FormLoadError,
+  FormLoading,
   ReportProblem,
-  Spinner,
   UpdateButton,
 } from '@/components';
 import ItemFormHeader from '@/components/item-form-header';
@@ -14,9 +16,10 @@ import {
   useOrderFormDefaults,
   useOrders,
 } from '@/hooks';
+import { OrderFormDefaults } from '@/hooks/useOrderFormDefaults';
 import { OrderFormValues } from '@/types';
+import { showServerError } from '@/utils/server-errors';
 import { Checkbox, ModalContent, ModalFooter } from '@heroui/react';
-import axios from 'axios';
 import { useState } from 'react';
 import { UseFormSetError, useForm } from 'react-hook-form';
 
@@ -30,6 +33,14 @@ import {
 
 type CreateOrderMutation = ReturnType<typeof useCreateOrder>['mutateAsync'];
 
+const FIELD_BY_ERROR_KEY = {
+  name: 'name',
+  date: 'date',
+  quantity: 'quantity',
+  price_per_item: 'cost',
+  current_sale_price: 'salePrice',
+} as const;
+
 type CreateOrderFormProps = {
   locationId: string;
   orderId?: string;
@@ -37,23 +48,36 @@ type CreateOrderFormProps = {
 };
 
 export default function CreateOrderForm(props: CreateOrderFormProps) {
-  const { data: defaultValues } = useOrderFormDefaults({
+  const {
+    data: defaults,
+    isError,
+    refetch,
+  } = useOrderFormDefaults({
     locationId: props.locationId,
     orderId: props.orderId,
   });
 
-  if (!defaultValues) {
-    return <Spinner />;
+  if (isError) {
+    return (
+      <FormLoadError
+        message='Could not load this item'
+        onRetry={refetch}
+        onClose={props.onClose}
+      />
+    );
   }
-  return <OrderForm {...props} defaultValues={defaultValues} />;
+  if (!defaults) {
+    return <FormLoading onCancel={props.orderId ? props.onClose : undefined} />;
+  }
+  return <OrderForm {...props} defaults={defaults} />;
 }
 
 function OrderForm({
   locationId,
   orderId,
   onClose,
-  defaultValues,
-}: CreateOrderFormProps & { defaultValues: OrderFormValues }) {
+  defaults,
+}: CreateOrderFormProps & { defaults: OrderFormDefaults }) {
   const [isCostPerItem, setIsCostPerItem] = useState(true);
   const [isSalePricePerItem, setIsSalePricePerItem] = useState(true);
   const [value, updateValue] = useLocalStorage('showHelp', true);
@@ -66,7 +90,7 @@ function OrderForm({
     getValues,
     setError,
   } = useForm<OrderFormValues>({
-    defaultValues,
+    defaultValues: defaults.values,
     mode: 'onBlur',
     reValidateMode: 'onChange',
   });
@@ -94,8 +118,9 @@ function OrderForm({
             createOrder.mutateAsync,
             onClose,
             setError,
+            recordFailure,
             orderId,
-            recordFailure
+            defaults.lastModified
           );
         })}
       >
@@ -159,6 +184,7 @@ function OrderForm({
                   per item
                 </Checkbox>
               </div>
+              <FormError message={formState.errors.root?.message} />
               <ModalFooter>
                 <CancelButton onCancel={onClose} />
                 {orderId ? (
@@ -183,76 +209,25 @@ async function submitForm(
   mutateAsync: CreateOrderMutation,
   onClose: () => void,
   setError: UseFormSetError<OrderFormValues>,
+  recordFailure: ReturnType<typeof useFailureReporting>['recordFailure'],
   orderId?: string,
-  recordFailure?: (
-    error: unknown,
-    submittedData: Record<string, string | number | boolean | null>
-  ) => void
+  lastModified?: string
 ) {
-  const quantity = parseInt(data.quantity);
-  const cost = parseInt(data.cost);
-  const salePrice = parseInt(data.salePrice);
-  const date = data.date ? data.date : null;
+  const quantity = Number(data.quantity);
+  const cost = Number(data.cost);
+  const salePrice = Number(data.salePrice);
   const order = {
     name: data.name,
-    date,
+    date: data.date || null,
     quantity,
     pricePerItem: isCostPerItem ? cost : cost / quantity,
     currentSalePrice: isSalePricePerItem ? salePrice : salePrice / quantity,
   };
   try {
-    await mutateAsync({
-      locationId,
-      orderId,
-      order,
-    });
+    await mutateAsync({ locationId, orderId, order, lastModified });
     onClose();
   } catch (error) {
-    recordFailure?.(error, order);
-    handleFormError(error, setError);
-  }
-}
-
-function handleFormError(
-  error: any,
-  setError: UseFormSetError<OrderFormValues>
-) {
-  if (axios.isAxiosError(error)) {
-    const errorData = error.response?.data;
-    if (error.response?.status === 400 && errorData) {
-      for (const [field, messages] of Object.entries(errorData)) {
-        if (!Array.isArray(messages) || messages.length === 0) {
-          continue;
-        }
-        const message = messages[0];
-        if (typeof message !== 'string') {
-          continue;
-        }
-        setError(mapErrorKeyToField(field), {
-          type: 'manual',
-          message: message,
-        });
-        return;
-      }
-    }
-  }
-  setError('name', { type: 'manual', message: 'An error occurred' });
-  console.error(error);
-}
-
-function mapErrorKeyToField(key: string) {
-  switch (key) {
-    case 'name':
-      return 'name';
-    case 'date':
-      return 'date';
-    case 'quantity':
-      return 'quantity';
-    case 'price_per_item':
-      return 'cost';
-    case 'current_sale_price':
-      return 'salePrice';
-    default:
-      return 'name';
+    recordFailure(error, order);
+    showServerError(error, setError, FIELD_BY_ERROR_KEY);
   }
 }

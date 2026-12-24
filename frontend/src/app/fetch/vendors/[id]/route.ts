@@ -4,6 +4,7 @@ import {
   getAuthHeaders,
   handleRouteError,
   jsonResponse,
+  rejectInvalidId,
 } from '@/utils/fetch-route';
 import axios from 'axios';
 
@@ -14,6 +15,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const invalidId = rejectInvalidId(id);
+  if (invalidId) {
+    return invalidId;
+  }
   const { headers, errorResponse } = await getAuthHeaders();
   if (errorResponse) {
     return errorResponse;
@@ -31,6 +36,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const invalidId = rejectInvalidId(id);
+  if (invalidId) {
+    return invalidId;
+  }
   const { headers, errorResponse } = await getAuthHeaders();
   if (errorResponse) {
     return errorResponse;

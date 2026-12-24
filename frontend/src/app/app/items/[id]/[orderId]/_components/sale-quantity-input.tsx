@@ -1,4 +1,5 @@
 import { SaleFormValues } from '@/types';
+import { validateQuantity } from '@/utils/validation';
 import { Input } from '@heroui/react';
 import {
   Control,
@@ -50,20 +51,18 @@ export default function SaleQuantity({
         rules={{
           required: 'Quantity is required',
           validate: (value) => {
-            const quantity = Number(value);
-            if (!Number.isFinite(quantity) || quantity < 1) {
-              return 'Please enter a number of at least 1.';
-            }
-            if (hasLimit && quantity > availableQuantity) {
+            const isValid = validateQuantity(value);
+            if (isValid === true && hasLimit && Number(value) > availableQuantity) {
               return limitError;
             }
-            return true;
+            return isValid;
           },
         }}
         render={({ field, fieldState }) => (
           <Input
             data-testid='sale-quantity-input'
             type='number'
+            step='any'
             variant='flat'
             autoComplete='off'
             label='Quantity'

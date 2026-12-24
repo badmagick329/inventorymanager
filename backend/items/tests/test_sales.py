@@ -147,11 +147,15 @@ def test_order_last_modified_is_not_updated_on_failed_sale_update(
     sale = sale_factory(order, vendor, user=order.last_modified_by)
     user2, _ = user_factory("Test User 2")
     assert sale.last_modified_by == order.last_modified_by
+    editor = order.last_modified_by
+    order.refresh_from_db()
+    last_modified = order.last_modified
     with pytest.raises(ValidationError):
         sale.debt = -1
         sale.save(user=user2)
     order.refresh_from_db()
-    assert order.last_modified_by == order.last_modified_by
+    assert order.last_modified_by == editor
+    assert order.last_modified == last_modified
 
 
 def test_order_current_sale_price_is_updated_on_sale_price_per_item_update(

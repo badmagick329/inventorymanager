@@ -17,7 +17,7 @@ function AmountPaidField({
   isSalePricePerItem?: boolean;
   isAmountPaidPerItem?: boolean;
 }) {
-  const { control, formState, getValues, setValue, watch } =
+  const { control, formState, setValue, watch } =
     useForm<SaleFormValues>({
       defaultValues: {
         vendor: '',
@@ -32,7 +32,6 @@ function AmountPaidField({
       control={control}
       formState={formState}
       showHelpText={false}
-      getValues={getValues}
       setValue={setValue}
       watch={watch}
       isAmountPaidPerItem={isAmountPaidPerItem}

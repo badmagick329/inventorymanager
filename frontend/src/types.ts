@@ -1,7 +1,5 @@
-import { useDeleteOrder, useDeleteSale } from './hooks';
-import { createOrdersTableData, createSalesTableData } from './utils';
+import { useDeleteOrder } from './hooks';
 
-type ValueOf<T> = T[keyof T];
 export type Error = boolean;
 export type Result<T> =
   | {
@@ -100,6 +98,7 @@ export type VendorResponse = {
   name: string;
   location: string;
   debt: number;
+  deleted: boolean;
 };
 
 export type Disclosure = {
@@ -232,6 +231,7 @@ export type ReceivableSale = {
   amountPaid: number;
   outstandingAmount: number;
   isOrderArchived: boolean;
+  lastModified: string;
 };
 
 export type ReceivablesOverview = {
@@ -289,17 +289,7 @@ export type AssistantActivityResponse = {
   };
 };
 
-export type OrdersTableRow = ReturnType<typeof createOrdersTableData>[0];
-
 export type DeleteOrder = ReturnType<typeof useDeleteOrder>;
-
-export type OrdersTableCellValue = ValueOf<OrdersTableRow>;
-
-export type DeleteSale = ReturnType<typeof useDeleteSale>;
-
-export type SalesTableRow = ReturnType<typeof createSalesTableData>[0];
-
-export type SalesTableCellValue = ValueOf<SalesTableRow>;
 
 export type OrderHistory = {
   first: HistoricalOrder;

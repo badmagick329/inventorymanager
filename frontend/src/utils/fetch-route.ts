@@ -35,6 +35,12 @@ export function emptyResponse(
   return new NextResponse(null, { status, headers });
 }
 
+export function rejectInvalidId(id: string): NextResponse | null {
+  return /^\d+$/.test(id)
+    ? null
+    : jsonResponse({ errors: ['The ID must be a whole number.'] }, 400);
+}
+
 export function handleRouteError(
   error: unknown,
   errorMessage?: string,

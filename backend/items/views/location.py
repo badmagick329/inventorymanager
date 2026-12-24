@@ -1,5 +1,5 @@
 from django.shortcuts import get_object_or_404
-from items.models import ItemLocation, Sale
+from items.models import ItemLocation
 from items.serializers.location import ItemLocationSerializer
 from items.serializers.order import (
     OrderHistorySerializer,
@@ -11,6 +11,12 @@ from rest_framework.views import APIView
 from users.models import UserAccount
 from utils.permissions import ReadOnlyUserPermission
 from utils.responses import APIResponses
+
+
+def serialized_with_totals(location: ItemLocation):
+    return ItemLocationSerializer(
+        ItemLocation.with_totals().get(id=location.id)
+    ).data
 
 
 class ItemLocationsDetail(APIView):
@@ -25,10 +31,12 @@ class ItemLocationsDetail(APIView):
         assert isinstance(user, UserAccount)
 
         if user.is_admin:
-            item_location = get_object_or_404(ItemLocation, id=id)
+            item_location = get_object_or_404(
+                ItemLocation.with_totals(), id=id
+            )
         else:
             item_location = get_object_or_404(
-                ItemLocation, id=id, users__in=[user]
+                ItemLocation.with_totals(), id=id, users__in=[user]
             )
 
         serializer = ItemLocationSerializer(item_location)
@@ -47,7 +55,7 @@ class ItemLocationsDetail(APIView):
 
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return APIResponses.ok(serializer.data)
+        return APIResponses.ok(serialized_with_totals(item_location))
 
 
 class ItemLocationsList(APIView):
@@ -59,15 +67,16 @@ class ItemLocationsList(APIView):
     def post(self, request: Request):
         serializer = ItemLocationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return APIResponses.created(serializer.data)
+        item_location = serializer.save()
+        return APIResponses.created(serialized_with_totals(item_location))
 
     def get(self, request: Request):
         user = request.user
         assert isinstance(user, UserAccount)
         if user.is_admin:
-            locations = ItemLocation.objects.all()
-            serialized = ItemLocationSerializer(locations, many=True).data
+            serialized = ItemLocationSerializer(
+                ItemLocation.with_totals(), many=True
+            ).data
         else:
             locations = ItemLocation.objects.filter(users__in=[user]).all()
             serialized = [

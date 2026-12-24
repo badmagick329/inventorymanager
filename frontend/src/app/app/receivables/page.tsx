@@ -1,6 +1,6 @@
 'use client';
 
-import { ConnectionError, Spinner } from '@/components';
+import { ConnectionError, DeletedChip, Spinner } from '@/components';
 import { APP_ITEMS } from '@/consts/urls';
 import { useLocations, useReceivables, useVendorReceivables } from '@/hooks';
 import { ReceivablesFilters } from '@/hooks/useReceivables';
@@ -12,7 +12,6 @@ import {
 } from '@/types';
 import {
   Button,
-  Chip,
   Input,
   Link,
   Select,
@@ -37,6 +36,8 @@ import {
   useMemo,
   useState,
 } from 'react';
+
+import RecordPayment from './_components/record-payment';
 
 const AGE_OPTIONS: { key: ReceivablesBucketKey | 'all'; label: string }[] = [
   { key: 'all', label: 'All aging bands' },
@@ -359,9 +360,7 @@ function VendorTable({
                   <td className='px-4 py-3'>
                     <div className='flex items-center gap-2'>
                       <span className='font-medium'>{vendor.name}</span>
-                      {vendor.isArchived && (
-                        <Chip size='sm' variant='flat' color='default'>Deleted</Chip>
-                      )}
+                      {vendor.isArchived && <DeletedChip />}
                     </div>
                   </td>
                   <td className='px-4 py-3 text-muted-foreground'>
@@ -476,7 +475,10 @@ function SaleRow({ sale }: { sale: ReceivableSale }) {
       </td>
       <td className='py-3 pl-4'>
         {sale.isOrderArchived ? (
-          <Chip size='sm' variant='flat' color='default'>Deleted item</Chip>
+          <div className='flex flex-wrap items-center gap-2'>
+            <DeletedChip label='Deleted item' />
+            <RecordPayment sale={sale} />
+          </div>
         ) : (
           <Button
             as={Link}

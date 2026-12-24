@@ -2,6 +2,9 @@ import { NEXT_SALES, NEXT_SALE_DETAIL } from '@/consts/urls';
 import { queryKeys } from '@/consts/queryKeys';
 import { isSaleResponse } from '@/predicates';
 import { SalePost } from '@/types';
+import { upsertById } from '@/utils';
+import { refreshSaleQueries } from '@/utils/sale-queries';
+import { isConflictError } from '@/utils/server-errors';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
@@ -11,36 +14,21 @@ export default function useCreateSale() {
     mutationFn: createSale,
     retry: false,
     onSettled: () => {},
-    onSuccess: (data, mutationVars) => {
-      const { locationId, orderId } = mutationVars;
-      // Invalidating vendors in case a new vendor is created during
-      // sale creation
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.vendors(locationId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.orderVendors(orderId),
-      });
-      if (!isSaleResponse(data)) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.sales(orderId) });
-      } else {
-        queryClient.setQueryData(queryKeys.sales(orderId), (current: unknown) => {
-          if (!Array.isArray(current)) {
-            return current;
-          }
-          return [...current, data];
-        });
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.sales(orderId),
-          exact: true,
-        });
+    onSuccess: (data, { locationId, orderId }) => {
+      if (isSaleResponse(data)) {
+        queryClient.setQueryData(
+          queryKeys.sales(orderId),
+          (current: unknown) =>
+            Array.isArray(current) ? upsertById(current, data) : current
+        );
       }
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.orders(locationId),
-      });
+      refreshSaleQueries(queryClient, locationId, orderId);
     },
-    onError: (error) => {
+    onError: (error, { locationId, orderId }) => {
       console.error(`error during update/create sale. ${error}`);
+      if (isConflictError(error)) {
+        refreshSaleQueries(queryClient, locationId, orderId);
+      }
     },
   });
   return mutation;
@@ -51,15 +39,18 @@ async function createSale({
   orderId,
   saleId,
   sale,
+  lastModified,
 }: {
   locationId: string;
   orderId: string;
   saleId?: string;
   sale: SalePost;
+  lastModified?: string;
 }) {
   if (saleId) {
     const { data } = await axios.patch(`${NEXT_SALE_DETAIL}/${saleId}`, {
       ...sale,
+      lastModified,
     });
     return data;
   }

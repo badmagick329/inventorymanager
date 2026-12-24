@@ -1,8 +1,8 @@
 import { NEXT_ORDER_DETAIL } from '@/consts/urls';
 import { isOrderResponse } from '@/predicates';
 import { queryKeys } from '@/consts/queryKeys';
-import { getOrderByOrderId } from '@/utils/query-client-reader';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { OrderFormValues } from '@/types';
+import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
 import useOrders from './useOrders';
@@ -10,6 +10,11 @@ import useOrders from './useOrders';
 type useOrderFormDefaultsProps = {
   locationId: string;
   orderId?: string;
+};
+
+export type OrderFormDefaults = {
+  values: OrderFormValues;
+  lastModified?: string;
 };
 
 /**
@@ -23,24 +28,28 @@ export default function useOrderFormDefaults({
   locationId,
   orderId,
 }: useOrderFormDefaultsProps) {
-  const queryClient = useQueryClient();
   useOrders(locationId);
 
-  async function fetchDefaults() {
+  async function fetchDefaults(): Promise<OrderFormDefaults> {
     if (!orderId) {
-      return createOrderDefaultValues();
+      return {
+        values: { name: '', date: '', quantity: '', cost: '', salePrice: '' },
+      };
     }
-    const order = getOrderByOrderId(orderId, locationId, queryClient);
-    if (order) {
-      return createOrderDefaultValues(order);
+    const { data } = await axios.get(`${NEXT_ORDER_DETAIL}/${orderId}`);
+    if (!isOrderResponse(data)) {
+      throw new Error('The item in the server response is not valid');
     }
-    try {
-      const response = await axios.get(`${NEXT_ORDER_DETAIL}/${orderId}`);
-      return createOrderDefaultValues(response.data);
-    } catch (error) {
-      console.error(`error during order defaults. ${error}`);
-      return createOrderDefaultValues();
-    }
+    return {
+      values: {
+        name: data.name,
+        date: data.date || '',
+        quantity: data.quantity.toString(),
+        cost: data.pricePerItem.toString(),
+        salePrice: data.currentSalePrice.toString(),
+      },
+      lastModified: data.lastModified,
+    };
   }
 
   return useQuery({
@@ -50,23 +59,4 @@ export default function useOrderFormDefaults({
     gcTime: 0,
     retry: false,
   });
-}
-
-export function createOrderDefaultValues(order?: any) {
-  if (!isOrderResponse(order)) {
-    return {
-      name: '',
-      date: '',
-      quantity: '',
-      cost: '',
-      salePrice: '',
-    };
-  }
-  return {
-    name: order.name,
-    date: order.date || '',
-    quantity: order.quantity.toString(),
-    cost: order.pricePerItem.toString(),
-    salePrice: order.currentSalePrice.toString(),
-  };
 }

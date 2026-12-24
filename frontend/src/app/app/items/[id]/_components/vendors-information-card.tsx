@@ -1,3 +1,4 @@
+import { DeletedChip } from '@/components';
 import { useVendors } from '@/hooks';
 import { VendorResponse } from '@/types';
 import { formatCurrency } from '@/utils';
@@ -74,7 +75,10 @@ export default function VendorsInformationCard({
             key={vendor.id}
             className='flex items-center justify-between gap-4 border-b border-border px-5 py-3 sm:odd:border-r'
           >
-            <span className='truncate text-sm'>{vendor.name}</span>
+            <span className='flex min-w-0 items-center gap-2 text-sm'>
+              <span className='truncate'>{vendor.name}</span>
+              {vendor.deleted && <DeletedChip />}
+            </span>
             <span className='shrink-0 text-sm font-medium tabular-nums'>
               {formatCurrency(vendor.debt)}
             </span>

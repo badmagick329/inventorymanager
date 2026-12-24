@@ -1,87 +1,82 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
-from items.models import Order, Sale, Vendor
+from items.models import Sale, Vendor
+from items.serializers.values import (
+    amount_due,
+    parse_money,
+    parse_name,
+    parse_quantity,
+    timestamp,
+    to_money,
+    username_of,
+)
 from rest_framework import serializers
+from users.models import UserAccount
 from utils.errors import ErrorHandler, ValidationErrorWithMessage
+
+
+def save_sale(sale: Sale, user: UserAccount) -> Sale:
+    try:
+        sale.save(user=user)
+    except ValidationError as e:
+        raise ValidationErrorWithMessage(e.message_dict)
+    except IntegrityError as e:
+        raise ErrorHandler(e).error
+    return sale
 
 
 class SaleSerializer(serializers.BaseSerializer):
     def create(self, validated_data):
-        order = self._get_order()
-        vendor = self._get_vendor(order.location, validated_data["user"])
+        order = self.context["order"]
+        user = validated_data["user"]
         sale = Sale(
             order=order,
-            vendor=vendor,
+            vendor=self._get_vendor(order.location, user),
             date=validated_data["date"],
             quantity=validated_data["quantity"],
             price_per_item=validated_data["pricePerItem"],
             debt=validated_data["debt"],
         )
-        try:
-            sale.save(user=validated_data["user"])
-        except ValidationError as e:
-            raise ValidationErrorWithMessage(e.message_dict)
-        except IntegrityError as e:
-            raise ErrorHandler(e).error
-        return sale
+        return save_sale(sale, user)
 
     def update(self, instance, validated_data):
-        instance.date = validated_data.get("date", instance.date)
-        instance.price_per_item = validated_data.get(
-            "pricePerItem", instance.price_per_item
-        )
-        instance.quantity = validated_data.get("quantity", instance.quantity)
-        instance.debt = validated_data.get("debt", instance.debt)
-        vendor_name = validated_data.get("vendor")
-        if vendor_name:
-            instance.vendor = self._get_vendor(
-                instance.order.location, validated_data["user"]
-            )
-        else:
-            raise ValidationErrorWithMessage(
-                {"vendor": ["Vendor name cannot be empty"]}
-            )
-        try:
-            instance.save(user=validated_data["user"])
-        except ValidationError as e:
-            raise ValidationErrorWithMessage(e.message_dict)
-        except IntegrityError as e:
-            raise ErrorHandler(e).error
-        return instance
+        user = validated_data["user"]
+        instance.date = validated_data["date"]
+        instance.price_per_item = validated_data["pricePerItem"]
+        instance.quantity = validated_data["quantity"]
+        instance.debt = validated_data["debt"]
+        if validated_data["vendor"].lower() != instance.vendor.name.lower():
+            instance.vendor = self._get_vendor(instance.order.location, user)
+        return save_sale(instance, user)
 
     def to_internal_value(self, data):
-        date = data.get("date")
-        price_per_item = data.get("pricePerItem")
-        quantity = data.get("quantity")
-        amount_paid = data.get("amountPaid", 0)
-        debt = data["pricePerItem"] * data["quantity"] - amount_paid
-        vendor = data.get("vendor").strip() if data.get("vendor") else None
-        order_id = data.get("orderId")
+        price_per_item = parse_money(
+            data, "pricePerItem", "price_per_item", "Price", Decimal("0.01")
+        )
+        quantity = parse_quantity(data)
+        amount_paid = parse_money(
+            data, "amountPaid", "amount_paid", "Amount paid", Decimal("0")
+        )
 
         return {
-            "date": date,
-            "pricePerItem": price_per_item,
+            "date": data.get("date") or None,
+            "pricePerItem": to_money(price_per_item),
             "quantity": quantity,
-            "debt": debt,
-            "vendor": vendor,
-            "orderId": order_id,
-            "user": data.get("user"),
+            "debt": amount_due(price_per_item, quantity, amount_paid),
+            "vendor": parse_name(
+                data, "vendor", "Vendor name cannot be empty"
+            ),
         }
-
-    def _get_order(self):
-        if order := self.context.get("order"):
-            return order
-        order_id = self.validated_data.get("orderId")
-        order = Order.objects.filter(id=order_id, deleted=False).first()
-        if not order:
-            raise ValidationErrorWithMessage(
-                {"order_id": [f"Order with id {order_id} not found"]}
-            )
-        return order
 
     def _get_vendor(self, location, user):
         vendor_name = self.validated_data.get("vendor")
-        vendor = location.vendors.filter(name__iexact=vendor_name).first()
+        vendor = (
+            location.vendors.select_for_update()
+            .filter(name__iexact=vendor_name)
+            .first()
+        )
         if vendor and vendor.deleted:
             vendor.deleted = False
             try:
@@ -115,9 +110,37 @@ class SaleSerializer(serializers.BaseSerializer):
             "quantity": instance.quantity,
             "cost": instance.cost(),
             "debt": instance.debt,
-            "created": instance.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "lastModifiedBy": instance.last_modified_by.username,
-            "lastModified": instance.last_modified.strftime(
-                "%Y-%m-%d %H:%M:%S"
-            ),
+            "created": timestamp(instance.created_at),
+            "lastModifiedBy": username_of(instance.last_modified_by),
+            "lastModified": timestamp(instance.last_modified),
+        }
+
+
+class DeletedItemPaymentSerializer(SaleSerializer):
+    allowed_fields = {"amountPaid", "lastModified"}
+
+    def update(self, instance, validated_data):
+        instance.debt = validated_data["debt"]
+        return save_sale(instance, validated_data["user"])
+
+    def to_internal_value(self, data):
+        if refused := set(data) - self.allowed_fields:
+            raise ValidationErrorWithMessage(
+                {
+                    field: [
+                        "Only the amount paid can be changed, "
+                        "because the item is deleted."
+                    ]
+                    for field in sorted(refused)
+                }
+            )
+        amount_paid = parse_money(
+            data, "amountPaid", "amount_paid", "Amount paid", Decimal("0")
+        )
+        return {
+            "debt": amount_due(
+                self.instance.price_per_item,
+                self.instance.quantity,
+                amount_paid,
+            )
         }

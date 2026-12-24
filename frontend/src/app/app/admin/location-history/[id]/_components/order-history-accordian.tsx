@@ -1,7 +1,7 @@
 import ItemChangeText from '@/components/item-change-text';
 import { ICON_MD } from '@/consts';
 import { OrderHistory } from '@/types';
-import { UTCStringtoLocalDate, injectDeltasWithUser } from '@/utils';
+import { formatTimestamp, injectDeltasWithUser } from '@/utils';
 import { Accordion, AccordionItem } from '@heroui/react';
 import { ShoppingCart } from 'lucide-react';
 import React, { useMemo } from 'react';
@@ -80,10 +80,8 @@ function TitleComponent({
       </span>
       <ItemChangeText
         totalChanges={totalChanges}
-        created={orderHistory.first.created}
-        lastModified={UTCStringtoLocalDate(
-          orderHistory.first.lastModified
-        ).toLocaleString()}
+        created={formatTimestamp(orderHistory.first.created)}
+        lastModified={formatTimestamp(orderHistory.first.lastModified)}
         lastModifiedBy={orderHistory.first.lastModifiedBy}
       />
     </div>

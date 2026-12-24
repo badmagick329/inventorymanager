@@ -8,20 +8,18 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 
-import { DeleteOrder, OrderResponse } from '@/types';
+import { OrderResponse } from '@/types';
 import { TanStackTable } from '@/app/app/items/_table/TanStackTable';
-import { getOrderColumns } from './columns';
+import { orderColumns } from './columns';
 import { OrdersTableToolbar } from './toolbar';
 import { useOrdersTableModel } from './useOrdersTableModel';
 
 export function OrdersTanStackTable({
   locationId,
   orders,
-  deleteOrder,
 }: {
   locationId: string;
   orders: OrderResponse[];
-  deleteOrder: DeleteOrder;
 }) {
   const {
     tableState,
@@ -33,7 +31,8 @@ export function OrdersTanStackTable({
 
   const table = useReactTable({
     data: filteredOrders,
-    columns: getOrderColumns(deleteOrder),
+    columns: orderColumns,
+    getRowId: (order) => order.id.toString(),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),

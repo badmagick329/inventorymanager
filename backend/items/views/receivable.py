@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from items.models import ItemLocation, Sale, Vendor
+from items.serializers.values import timestamp
 from items.views.helpers import (
     forbidden_if_location_invisible,
     forbidden_if_vendor_invisible,
@@ -253,6 +254,7 @@ class VendorReceivables(APIView):
                     "amountPaid": float(total_sale_value - (sale.debt or 0)),
                     "outstandingAmount": float(sale.debt or 0),
                     "isOrderArchived": sale.order.deleted,
+                    "lastModified": timestamp(sale.last_modified),
                 }
             )
 

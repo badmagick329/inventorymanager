@@ -3,6 +3,7 @@ import {
   getAuthHeaders,
   handleRouteError,
   jsonResponse,
+  rejectInvalidId,
 } from '@/utils/fetch-route';
 import axios from 'axios';
 
@@ -13,6 +14,10 @@ export async function GET(
   { params }: { params: Promise<{ vendorId: string }> }
 ) {
   const { vendorId } = await params;
+  const invalidId = rejectInvalidId(vendorId);
+  if (invalidId) {
+    return invalidId;
+  }
   const target = new URL(
     `${BASE_URL}${API_RECEIVABLES}/vendors/${vendorId}`
   );

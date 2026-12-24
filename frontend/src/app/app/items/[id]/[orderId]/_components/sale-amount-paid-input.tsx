@@ -6,7 +6,6 @@ import {
   Control,
   Controller,
   FormState,
-  UseFormGetValues,
   UseFormSetValue,
   UseFormWatch,
 } from 'react-hook-form';
@@ -15,7 +14,6 @@ type SaleAmountPaidProps = {
   control: Control<SaleFormValues, any>;
   formState: FormState<SaleFormValues>;
   showHelpText: boolean;
-  getValues: UseFormGetValues<SaleFormValues>;
   setValue: UseFormSetValue<SaleFormValues>;
   watch: UseFormWatch<SaleFormValues>;
   isAmountPaidPerItem: boolean;
@@ -26,7 +24,6 @@ export default function SaleAmountPaid({
   control,
   formState,
   showHelpText,
-  getValues,
   setValue,
   watch,
   isAmountPaidPerItem,
@@ -41,12 +38,11 @@ export default function SaleAmountPaid({
     fullAmount,
     fullAmountCallback,
   } = useSaleAmountPaidInput({
-      getValues,
-      setValue,
-      watch,
-      isAmountPaidPerItem,
-      isSalePricePerItem,
-    });
+    setValue,
+    watch,
+    isAmountPaidPerItem,
+    isSalePricePerItem,
+  });
 
   return (
     <>
@@ -64,6 +60,7 @@ export default function SaleAmountPaid({
             <Input
               data-testid='sale-amount-paid-input'
               type='number'
+              step='any'
               variant='flat'
               autoComplete='off'
               label='Amount Paid'

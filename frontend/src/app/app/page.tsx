@@ -1,33 +1,32 @@
 'use client';
 
 import { useAdminStatus } from '@/app/context/global-context-provider';
-import { Spinner } from '@/components';
-import { APP_LOGIN } from '@/consts/urls';
-import { useLocations } from '@/hooks';
+import { ConnectionError, Spinner } from '@/components';
+import { useLocations, useSignedOutRedirect } from '@/hooks';
 import { Location } from '@/types';
 import { formatNumber } from '@/utils';
 import { Chip } from '@heroui/react';
 import { Building2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 
 import LocationLink from './_components/location-link';
 import LocationOverview from './_components/location-overview';
 
 export default function Locations() {
-  const router = useRouter();
-  const { error, isError, isLoading, data: locations } = useLocations();
+  const { error, isLoading, data: locations, refetch } = useLocations();
+  const isSignedOut = useSignedOutRedirect(error);
   const isAdmin = useAdminStatus();
   const nonAdminMessage = isAdmin
     ? ''
     : 'You may not have permission to view any locations yet.';
 
-  if (isError) {
-    console.error(`Received error ${error}`);
-    router.push(APP_LOGIN);
+  if (isSignedOut) {
+    return null;
   }
-
   if (isLoading) {
     return <Spinner />;
+  }
+  if (error && !locations) {
+    return <ConnectionError onRetry={refetch} />;
   }
   if (locations) {
     const financialLocations = locations.filter(
@@ -49,6 +48,7 @@ export default function Locations() {
 
     return (
       <section className='mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-12'>
+        {error && <ConnectionError onRetry={refetch} />}
         <header className='mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'>
           <div>
             <h1

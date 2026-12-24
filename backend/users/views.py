@@ -12,12 +12,11 @@ from rest_framework.negotiation import BaseContentNegotiation
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
-from utils.permissions import ReadOnlyUserPermission
 from utils.responses import APIResponses
 
 import json
+import logging
 
 from django.http import StreamingHttpResponse
 from items.models import ItemLocation
@@ -30,11 +29,14 @@ from .serializers import (
     ProblemReportSerializer,
     UserAccountSerializer,
 )
+from .throttling import LoginRateThrottle
+
+logger = logging.getLogger(__name__)
 
 
 class LoginView(KnoxLoginView):
     permission_classes = (permissions.AllowAny,)
-    throttle_classes = [AnonRateThrottle]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request: Request, format=None):
         serializer = AuthTokenSerializer(data=request.data)
@@ -53,20 +55,12 @@ class IsAdminView(APIView):
 
 
 class UserAccountsDetail(APIView):
-    permission_classes = (permissions.IsAuthenticated, ReadOnlyUserPermission)
+    permission_classes = (permissions.IsAdminUser,)
 
     def delete(self, request: Request, user_id: int):
         user = get_object_or_404(UserAccount, id=user_id)
         user.delete()
         return APIResponses.deleted()
-
-    def get(self, request: Request, user_id: int):
-        user = get_object_or_404(UserAccount, id=user_id)
-        if request.GET.get("name_only"):
-            return APIResponses.ok({"username": user.username})
-
-        serializer = UserAccountSerializer(user)
-        return APIResponses.ok(serializer.data)
 
 
 class MeView(APIView):
@@ -390,6 +384,7 @@ class AssistantMessageView(APIView):
                         saved = AssistantMessage.objects.create(conversation=conversation, role=AssistantMessage.Role.ASSISTANT, content=text, model=model, usage=usage, estimated_cost_usd=cost)
                         yield sse("complete", {"id": saved.id, "usage": usage, "estimatedCostUsd": cost, "quota": assistant_quota(user)})
             except Exception as error:
+                logger.exception("Assistant request failed")
                 if not started:
                     with transaction.atomic():
                         usage = AssistantDailyUsage.objects.select_for_update().get(user=user, date=timezone.localdate())

@@ -11,8 +11,10 @@ export async function POST(req: Request) {
   const url = `${BASE_URL}${API_LOGIN}`;
   const body = await req.json();
   const { username, password } = body;
+  const forwardedFor = req.headers.get('x-forwarded-for');
+  const headers = forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {};
   try {
-    const response = await axios.post(url, { username, password });
+    const response = await axios.post(url, { username, password }, { headers });
     return createLoginResponse(response);
   } catch (error) {
     return handleRouteError(error);

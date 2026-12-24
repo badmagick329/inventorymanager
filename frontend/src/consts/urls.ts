@@ -26,11 +26,11 @@ export const APP_POSSIBLE_FRICTION = '/app/admin/possible-friction';
 export const APP_ASSISTANT_ACTIVITY = '/app/admin/assistant-activity';
 export const APP_SALES = '/app/sales';
 export const APP_ITEMS = '/app/items';
-export const APP_DEMO_WORKFLOW = '/demo/workflow';
 export const APP_MANAGE_VENDORS = '/app/vendors';
 export const APP_CHANGE_PASSWORD = '/app/change-password';
 export const APP_RECEIVABLES = '/app/receivables';
 
+export const API_HEALTH = '/api/health';
 export const API_LOGIN = '/api/users/auth/login';
 export const API_LOGOUT = '/api/users/auth/logout';
 export const API_IS_ADMIN = '/api/users/auth/is-admin';

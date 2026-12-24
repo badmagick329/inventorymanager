@@ -123,7 +123,7 @@ def test_user_can_delete_vendor(
     location = item_location_factory(users=[user])
     vendor, _ = vendor_factory(location=location)
     order = order_factory(location=location, user=user)
-    sale = sale_factory(order=order, vendor=vendor, user=user)
+    sale = sale_factory(order=order, vendor=vendor, debt=0, user=user)
     api_client.force_authenticate(user=user)
     response = api_client.delete(
         vendor_detail_url(kwargs={"vendor_id": vendor.id}),

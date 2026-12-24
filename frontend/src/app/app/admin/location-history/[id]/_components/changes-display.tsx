@@ -1,12 +1,17 @@
 import { ICON_MD } from '@/consts';
 import { Change } from '@/types';
+import { formatTimestamp } from '@/utils';
 import { MoveRight } from 'lucide-react';
 
 const fieldMap = new Map([
   ['name', 'Name'],
   ['pricePerItem', 'Price Per Item'],
   ['currentSalePrice', 'Sale Price'],
+  ['last_modified', 'Last Modified'],
+  ['lastModified', 'Last Modified'],
 ]);
+
+const timestampFields = new Set(['last_modified', 'lastModified']);
 
 export default function ChangesDisplay({
   changes,
@@ -33,11 +38,11 @@ export default function ChangesDisplay({
               </span>
               <span> </span>
               <span className='text-danger-500'>
-                {valueString(change.oldValue)}
+                {valueString(change.field, change.oldValue)}
               </span>
               <MoveRight size={ICON_MD} />
               <span className='text-success-500'>
-                {valueString(change.newValue)}
+                {valueString(change.field, change.newValue)}
               </span>
             </div>
           </div>
@@ -52,12 +57,15 @@ export default function ChangesDisplay({
   );
 }
 
-function valueString(value: number | string | null | boolean) {
+function valueString(
+  field: string,
+  value: number | string | null | boolean
+) {
   switch (typeof value) {
     case 'number':
       return value.toString();
     case 'string':
-      return value;
+      return timestampFields.has(field) ? formatTimestamp(value) : value;
     case 'boolean':
       return value ? 'yes' : 'no';
     default:

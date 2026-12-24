@@ -1,4 +1,4 @@
-import { TOKEN_KEY } from '@/consts';
+import { NO_TOKEN_MESSAGE, TOKEN_KEY } from '@/consts';
 import axios, { AxiosError } from 'axios';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -42,7 +42,7 @@ export async function createAuthHeader(): Promise<{
   const token = cookieStore.get(TOKEN_KEY);
   if (!token) {
     return {
-      ErrorResponse: new NextResponse(JSON.stringify({ message: 'no token' }), {
+      ErrorResponse: new NextResponse(JSON.stringify({ message: NO_TOKEN_MESSAGE }), {
         status: 400,
         headers: {
           'Content-Type': 'application/json',

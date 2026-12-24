@@ -3,6 +3,7 @@ import {
   getAuthHeaders,
   handleRouteError,
   jsonResponse,
+  rejectInvalidId,
 } from '@/utils/fetch-route';
 import axios from 'axios';
 
@@ -13,6 +14,10 @@ export async function GET(
   { params }: { params: Promise<{ locationId: string }> }
 ) {
   const { locationId } = await params;
+  const invalidId = rejectInvalidId(locationId);
+  if (invalidId) {
+    return invalidId;
+  }
   const query = new URL(req.url).searchParams.toString();
   const url = `${BASE_URL}${API_LOCATION_HISTORY}/${locationId}${query ? `?${query}` : ''}`;
   const { headers, errorResponse } = await getAuthHeaders();

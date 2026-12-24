@@ -3,6 +3,7 @@
 import { ConnectionError, Spinner } from '@/components';
 import { usePossibleFriction } from '@/hooks';
 import { PossibleFrictionSummary, ProblemReport } from '@/types';
+import { formatTimestamp } from '@/utils';
 
 export default function PossibleFrictionPage() {
   const { isLoading, isError, data } = usePossibleFriction();
@@ -61,7 +62,7 @@ function ReportedProblem({ report }: { report: ProblemReport }) {
         <span className='font-semibold'>
           {formatAction(report.friction_event.action)}
         </span>
-        <span>{formatDate(report.created_at)}</span>
+        <span>{formatTimestamp(report.created_at)}</span>
       </div>
       <p>
         {report.user} · {report.friction_event.route}
@@ -97,7 +98,7 @@ function FrictionSummary({ item }: { item: PossibleFrictionSummary }) {
       <p className='text-danger-500'>{item.error.message}</p>
       <p>
         {item.affected_user_count} affected users · Last:{' '}
-        {formatDate(item.last_occurred)}
+        {formatTimestamp(item.last_occurred)}
       </p>
     </article>
   );
@@ -105,8 +106,4 @@ function FrictionSummary({ item }: { item: PossibleFrictionSummary }) {
 
 function formatAction(action: string) {
   return action.replace('_', ' ');
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleString();
 }

@@ -15,6 +15,7 @@ from items.tests.factories import (
     vendor_factory,
 )
 from items.models import Sale
+from items.serializers.values import timestamp
 from rest_framework.test import APIClient
 from users.models import UserAccount
 from users.tests.factories import user_factory
@@ -298,6 +299,7 @@ def test_user_can_update_sale(
     sale = sale_factory(order=order, vendor=vendor, user=user)
     api_client.force_authenticate(user=user)
     data = {
+        "lastModified": timestamp(sale.last_modified),
         "quantity": 5,
         "date": None,
         "pricePerItem": 10,
@@ -361,6 +363,7 @@ def test_sale_update_cannot_exceed_remaining_stock(
     sale = sale_factory(order=order, vendor=vendor, quantity=5, user=user)
     api_client.force_authenticate(user=user)
     data = {
+        "lastModified": timestamp(sale.last_modified),
         "vendor": vendor.name,
         "quantity": 11,
         "date": "2021-01-01",

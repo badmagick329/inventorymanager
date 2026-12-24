@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
+from django.db import transaction
 from django.db.utils import IntegrityError
-from items.models import ItemLocation, Sale
+from items.models import ItemLocation
 from rest_framework import serializers
 from users.models import UserAccount
 from utils.errors import ErrorHandler, ValidationErrorWithMessage
@@ -17,38 +17,28 @@ class ItemLocationSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "users"]
 
     def create(self, validated_data) -> ItemLocation:
-        try:
-            item_location = ItemLocation.objects.create(
-                name=validated_data["name"],
-            )
-        except IntegrityError as e:
-            raise ErrorHandler(e).error
-        users = UserAccount.objects.filter(
-            username__in=validated_data.get("users", [])
-        ).all()
-        item_location.users.set(users)
-        try:
-            item_location.full_clean()
-            item_location.save()
-        except ValidationError as e:
-            item_location.delete()
-            raise ValidationErrorWithMessage(e.message_dict)
-
-        return item_location
+        return self._save(
+            ItemLocation(name=validated_data["name"]),
+            validated_data.get("users", []),
+        )
 
     def update(self, instance, validated_data):
-        name = validated_data.get("name", instance.name).strip()
-        users = validated_data.get("users", instance.users)
-        saved_users = UserAccount.objects.filter(username__in=users)
-        instance.name = name
-        instance.users.set(saved_users)
+        instance.name = validated_data.get("name", instance.name).strip()
+        return self._save(instance, validated_data["users"])
+
+    def _save(self, location: ItemLocation, usernames) -> ItemLocation:
         try:
-            instance.save()
+            with transaction.atomic():
+                location.save()
+                location.users.set(
+                    UserAccount.objects.filter(username__in=usernames)
+                )
+                location.full_clean()
         except IntegrityError as e:
             raise ErrorHandler(e).error
         except ValidationError as e:
             raise ValidationErrorWithMessage(e.message_dict)
-        return instance
+        return location
 
     def to_internal_value(self, data):
         if hasattr(data, "_mutable"):
@@ -79,23 +69,12 @@ class ItemLocationSerializer(serializers.ModelSerializer):
         return data
 
     def to_representation(self, instance):
-        orders = instance.orders.filter(deleted=False)
-        spendings = ItemLocation.spendings(orders)
-        revenue = ItemLocation.revenue(orders)
-        profit = revenue - spendings
-        debt = (
-            Sale.objects.filter(
-                order__location=instance,
-                deleted=False,
-            ).aggregate(total=Sum("debt"))["total"]
-            or 0
-        )
         return {
             "id": instance.id,
             "name": instance.name,
             "users": [user.username for user in instance.users.all()],
-            "spendings": spendings,
-            "revenue": revenue,
-            "profit": profit,
-            "debt": debt,
+            "spendings": instance.spendings,
+            "revenue": instance.revenue,
+            "profit": instance.profit,
+            "debt": instance.debt,
         }

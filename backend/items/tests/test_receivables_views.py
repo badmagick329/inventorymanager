@@ -199,7 +199,8 @@ def test_overview_marks_unknown_archived_and_excludes_closed_or_deleted_sales(
     )
     unknown_sale.date = None
     unknown_sale.save(user=admin)
-    vendor.mark_as_deleted(admin)
+    vendor.deleted = True
+    vendor.save(user=admin)
     order.deleted = True
     order.save(user=admin)
 

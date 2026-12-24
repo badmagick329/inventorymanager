@@ -1,12 +1,12 @@
 'use client';
 
-import { ConnectionError, Spinner } from '@/components';
-import { APP_ITEMS, APP_LOGIN } from '@/consts/urls';
+import { ConnectionError, LoadError, Spinner } from '@/components';
+import { APP_ITEMS } from '@/consts/urls';
 import {
-  useDeleteSale,
   useOrderDetail,
   useOrderVendors,
   useSales,
+  useSignedOutRedirect,
 } from '@/hooks';
 import {
   isOrderResponse,
@@ -16,7 +16,7 @@ import {
 import { formatCalendarDate } from '@/utils';
 import { Link } from '@heroui/react';
 import { ChevronLeft, ReceiptText } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 
 import {
   CreateSaleModal,
@@ -29,36 +29,35 @@ export default function Sales() {
   // TODO: Refactor this to use a hook
   const locationId = usePathname().split('/')[3];
   const orderId = usePathname().split('/')[4];
-  const router = useRouter();
-  const { error, isError, isLoading, data: sales } = useSales(orderId);
-  const deleteSale = useDeleteSale();
-  const {
-    error: vendorError,
-    isError: vendorIsError,
-    isLoading: vendorIsLoading,
-    data: orderVendors,
-  } = useOrderVendors(orderId);
-  const {
-    error: orderError,
-    isError: orderIsError,
-    isLoading: orderIsLoading,
-    data: orderData,
-  } = useOrderDetail(locationId, orderId);
+  const salesQuery = useSales(orderId);
+  const vendorsQuery = useOrderVendors(orderId);
+  const orderQuery = useOrderDetail(locationId, orderId);
+  const isSignedOut = useSignedOutRedirect(
+    salesQuery.error,
+    vendorsQuery.error,
+    orderQuery.error
+  );
 
-  if (isError || orderIsError || vendorIsError) {
-    console.error('Received errors', error, orderError, vendorError);
-    router.push(APP_LOGIN);
+  if (isSignedOut) {
+    return null;
   }
-  const currentOrder = orderData;
-  if (
-    isLoading ||
-    !sales ||
-    orderIsLoading ||
-    !orderData ||
-    vendorIsLoading ||
-    !orderVendors
-  ) {
-    return <Spinner />;
+
+  const failedQueries = [orderQuery, salesQuery, vendorsQuery].filter(
+    (query) => query.isError
+  );
+  const loadError = failedQueries.length > 0 && (
+    <LoadError
+      error={failedQueries[0].error}
+      onRetry={() => failedQueries.forEach((query) => query.refetch())}
+      notFoundMessage='Item not found. It may have been deleted.'
+    />
+  );
+  const sales = salesQuery.data;
+  const orderVendors = vendorsQuery.data;
+  const currentOrder = orderQuery.data;
+
+  if (!sales || !orderVendors || !currentOrder) {
+    return loadError || <Spinner />;
   }
 
   if (
@@ -73,6 +72,7 @@ export default function Sales() {
 
   return (
     <main className='min-w-0 max-w-full px-4 py-6 lg:px-6 lg:py-8'>
+      {loadError}
       <header className='mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between'>
         <div className='min-w-0'>
           <Link
@@ -137,7 +137,6 @@ export default function Sales() {
           locationId={locationId}
           orderId={orderId}
           sales={sales}
-          deleteSale={deleteSale}
         />
       </section>
     </main>

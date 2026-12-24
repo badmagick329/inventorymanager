@@ -7,7 +7,8 @@ import {
   PriceFieldContent,
   ProfitContent,
 } from '@/components';
-import { DeleteSale, SaleResponse } from '@/types';
+import { SaleResponse } from '@/types';
+import { formatTimestamp, getSaleAmounts } from '@/utils';
 import { TableColumnHeader } from '@/app/app/items/_table/column-header';
 import ActionsContent from '../actions-content';
 
@@ -16,11 +17,9 @@ const textSizeStyle = 'text-sm md:text-base';
 export function getSalesColumns({
   locationId,
   orderId,
-  deleteSale,
 }: {
   locationId: string;
   orderId: string;
-  deleteSale: DeleteSale;
 }): ColumnDef<SaleResponse>[] {
   return [
     {
@@ -82,20 +81,20 @@ export function getSalesColumns({
     {
       id: 'profit',
       header: ({ column }) => <TableColumnHeader column={column} title='Profit' />,
-      accessorFn: (row) => row.pricePerItem * row.quantity - row.cost,
+      accessorFn: (row) => getSaleAmounts(row).profit,
       cell: ({ row }) => {
-        const profit = row.original.pricePerItem * row.original.quantity - row.original.cost;
+        const { profit } = getSaleAmounts(row.original);
         return <ProfitContent profit={profit} profitPerItem={profit / row.original.quantity} />;
       },
     },
     {
       id: 'amountPaidDue',
-      accessorFn: (row) => row.pricePerItem * row.quantity - row.debt,
+      accessorFn: (row) => getSaleAmounts(row).amountPaid,
       header: ({ column }) => (
         <TableColumnHeader column={column} title='Amount Paid / Due' />
       ),
       cell: ({ row }) => {
-        const amountPaid = row.original.pricePerItem * row.original.quantity - row.original.debt;
+        const { amountPaid } = getSaleAmounts(row.original);
         return <AmountPaidDueContent amountPaid={amountPaid} debt={row.original.debt} />;
       },
     },
@@ -113,7 +112,7 @@ export function getSalesColumns({
       ),
       cell: ({ row }) => (
         <span className={textSizeStyle}>
-          {new Date(row.original.lastModified).toLocaleString()}
+          {formatTimestamp(row.original.lastModified)}
         </span>
       ),
       sortingFn: (rowA, rowB) =>
@@ -129,7 +128,6 @@ export function getSalesColumns({
           rowId={row.original.id}
           locationId={locationId}
           orderId={orderId}
-          deleteSale={deleteSale}
         />
       ),
     },

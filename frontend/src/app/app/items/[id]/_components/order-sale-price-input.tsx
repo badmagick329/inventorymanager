@@ -36,6 +36,7 @@ export default function OrderSalePriceInput({
           <Input
             data-testid='items-order-sale-input'
             type='number'
+            step='any'
             variant='flat'
             autoComplete='off'
             label='Sale Price'

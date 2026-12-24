@@ -34,7 +34,7 @@ class VendorSerializer(serializers.BaseSerializer):
             )
         instance.location = location
         try:
-            instance.save()
+            instance.save(user=validated_data["user"])
         except ValidationError as e:
             raise ValidationErrorWithMessage(e.message_dict)
         except IntegrityError as e:
@@ -56,14 +56,6 @@ class VendorSerializer(serializers.BaseSerializer):
             "id": instance.id,
             "name": instance.name,
             "location": instance.location.name,
-            "debt": instance.debt(),
-        }
-
-    @classmethod
-    def to_representation_for(cls, instance, order_id: int):
-        return {
-            "id": instance.id,
-            "name": instance.name,
-            "location": instance.location.name,
-            "debt": instance.debt(order_id=order_id),
+            "debt": instance.debt,
+            "deleted": instance.deleted,
         }

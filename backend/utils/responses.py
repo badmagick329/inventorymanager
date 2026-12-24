@@ -33,6 +33,11 @@ class APIResponses:
         )
 
     @staticmethod
+    def conflict(errors):
+        """409"""
+        return Response(data=errors, status=status.HTTP_409_CONFLICT)
+
+    @staticmethod
     def unauthorized(errors):
         """401"""
         return Response(data=errors, status=status.HTTP_401_UNAUTHORIZED)

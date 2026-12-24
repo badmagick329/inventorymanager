@@ -11,6 +11,9 @@ constraint_to_error_dict = {
     "unique_case_insensitive_vendor_name": {
         "name": ["Vendor name already in use"]
     },
+    "unique_case_insensitive_name": {
+        "name": ["An identical item already exists at this location"]
+    },
     "non_empty_order_name": {"name": ["Item name cannot be empty"]},
     "positive_order_price": {
         "price_per_item": ["Item cost must be greater than 0"]

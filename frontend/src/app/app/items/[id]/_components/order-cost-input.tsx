@@ -30,6 +30,7 @@ export default function OrderCostInput({
           <Input
             data-testid='items-order-cost-input'
             type='number'
+            step='any'
             variant='flat'
             autoComplete='off'
             label={label}

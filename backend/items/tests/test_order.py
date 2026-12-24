@@ -84,6 +84,6 @@ def test_quantity_must_be_positive(order_factory):
         order_factory(quantity=0)
 
 
-def test_order_cost_is_correct(order_factory):
+def test_order_total_price_is_correct(order_factory):
     order = order_factory(price_per_item=100, quantity=10)
-    assert order.cost() == 1000
+    assert order.total_price == 1000

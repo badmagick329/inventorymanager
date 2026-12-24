@@ -1,5 +1,5 @@
 import { Delta } from '@/types';
-import { UTCStringtoLocalDate } from '@/utils';
+import { formatTimestamp } from '@/utils';
 import { Accordion, AccordionItem } from "@heroui/react";
 
 import ChangesDisplay from './changes-display';
@@ -29,9 +29,7 @@ export default function DeltasList({
                   <ChangesDisplay
                     changes={delta.changes}
                     lastModifiedBy={delta.lastModifiedBy}
-                    lastModified={UTCStringtoLocalDate(
-                      delta.lastModified
-                    ).toLocaleString()}
+                    lastModified={formatTimestamp(delta.lastModified)}
                   />
                 </div>
               );

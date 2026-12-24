@@ -1,4 +1,5 @@
 import { OrderFormValues } from '@/types';
+import { validateQuantity } from '@/utils/validation';
 import { Input } from "@heroui/react";
 import { Control, Controller, FormState } from 'react-hook-form';
 
@@ -22,11 +23,12 @@ export default function OrderQuantityInput({
       <Controller
         name='quantity'
         control={control}
-        rules={{ required: 'Quantity is required', validate: (value) => Number.isFinite(Number(value)) && Number(value) >= 1 || 'Please enter a number of at least 1.' }}
+        rules={{ required: 'Quantity is required', validate: validateQuantity }}
         render={({ field, fieldState }) => (
           <Input
             data-testid='items-order-quantity-input'
             type='number'
+            step='any'
             variant='flat'
             autoComplete='off'
             label='Quantity'

@@ -1,6 +1,5 @@
-import pytest
 from consts import HistoryType as ht
-from items.models import HistoricalVendor, Vendor  # type: ignore
+from items.models import HistoricalVendor  # type: ignore
 from items.tests.factories import item_location_factory, vendor_factory
 from users.tests.factories import user_factory
 
@@ -62,49 +61,3 @@ def test_vendor_history_has_user_information(vendor_factory, user_factory):
     vendor.name = "New Vendor"
     vendor.save(user=user)
     assert vendor.history.first().history_user == user
-
-
-@pytest.mark.skip(reason="Not implemented")
-def test_vendor_deletion_can_be_reverted(vendor_factory):
-    vendor, item_location = vendor_factory("Test Vendor", "Test Item Location")
-    vendor.delete()
-    history = HistoricalVendor.objects.all()
-    assert history.count() == 2
-    history[1].instance.save()
-    assert Vendor.objects.count() == 1
-    saved_vendor = Vendor.objects.first()
-    assert saved_vendor is not None
-    assert saved_vendor.name == "Test Vendor"
-
-
-@pytest.mark.django_db
-@pytest.mark.skip(reason="Not implemented")
-def test_vendor_edit_can_be_reverted(item_location_factory, user_factory):
-    item_location = item_location_factory()
-    user, _ = user_factory()
-    vendor = Vendor.objects.create(
-        name="Test Vendor", location=item_location, last_modified_by=user
-    )
-    vendor.name = "New Vendor"
-    vendor.save(user=user)
-    history = HistoricalVendor.objects.all()
-    assert history.count() == 2
-    assert history[0].history_type == ht.EDIT
-    history[1].instance.save()
-    assert HistoricalVendor.objects.count() == 3
-    history = HistoricalVendor.objects.all()
-    assert history[0].history_type == ht.EDIT
-
-
-@pytest.mark.django_db
-@pytest.mark.skip(reason="Not implemented")
-def test_reverting_to_current_state_does_not_create_new_history_entry_using_helper_method(
-    vendor_factory,
-):
-    vendor, item_location = vendor_factory("Test Vendor", "Test Item Location")
-    history = HistoricalVendor.objects.all()
-    assert history.count() == 1
-    vendor.revert_to_history_instance(history[0])
-    assert history.count() == 1
-    vendor.revert_to_history_id(history[0].id)
-    assert history.count() == 1

@@ -1,12 +1,45 @@
-from datetime import datetime
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Q, Sum
-from django.db.models.functions import Lower
+from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce, Lower
+from django.utils import timezone
 from items.base_model import ModelWithLastModified
 from simple_history.models import HistoricalRecords
 from users.models import UserAccount
+
+
+MONEY_TOTAL = DecimalField(max_digits=30, decimal_places=2)
+
+
+def total_per_location(queryset, location_path: str, expression):
+    totals = (
+        queryset.filter(**{location_path: OuterRef("pk")})
+        .order_by()
+        .values(location_path)
+        .annotate(total=Sum(expression, output_field=MONEY_TOTAL))
+        .values("total")
+    )
+    return Coalesce(Subquery(totals), Decimal("0"), output_field=MONEY_TOTAL)
+
+
+def total_due(sales) -> Decimal:
+    totals = sales.filter(deleted=False).aggregate(total=Sum("debt"))
+    return totals["total"] or Decimal("0")
+
+
+def refuse_deletion_while_owed(amount_due: Decimal, record: str):
+    if amount_due > 0:
+        amount = f"{amount_due:,.2f}".removesuffix(".00")
+        raise ValidationError(
+            {
+                "errors": [
+                    f"Rs {amount} is still due on this {record}. "
+                    "Record the payment before deleting it."
+                ]
+            }
+        )
 
 
 class ItemLocation(models.Model):
@@ -24,16 +57,29 @@ class ItemLocation(models.Model):
         return user.is_admin or self.users.filter(id=user.id).exists()
 
     @classmethod
-    def spendings(cls, orders: list["Order"]):
-        return sum([order.total_price for order in orders])
-
-    @classmethod
-    def revenue(cls, orders: list["Order"]):
-        return sum([order.revenue() for order in orders])
-
-    @classmethod
-    def profit(cls, orders: list["Order"]):
-        return sum([order.profit() for order in orders])
+    def with_totals(cls):
+        active_orders = Order.objects.filter(deleted=False)
+        active_sales = Sale.objects.filter(deleted=False)
+        sales_of_active_orders = active_sales.filter(order__deleted=False)
+        revenue = F("price_per_item") * F("quantity") - F("debt")
+        return cls.objects.annotate(
+            spendings=total_per_location(
+                active_orders,
+                "location",
+                F("price_per_item") * F("quantity"),
+            ),
+            revenue=total_per_location(
+                sales_of_active_orders, "order__location", revenue
+            ),
+            profit=total_per_location(
+                sales_of_active_orders,
+                "order__location",
+                revenue - F("order__price_per_item") * F("quantity"),
+            ),
+            debt=total_per_location(
+                active_sales, "order__location", F("debt")
+            ),
+        ).prefetch_related("users")
 
     class Meta:  # type: ignore
         ordering = ["id"]
@@ -83,19 +129,9 @@ class Vendor(ModelWithLastModified):
         if not hasattr(self, "_loaded_values"):
             return True
         loaded_fields = ["name", "location_id", "deleted"]
-        instance_values = [self.name, self.location.id, self.deleted]
+        instance_values = [self.name, self.location_id, self.deleted]
 
         return instance_values != [self._loaded_values[field] for field in loaded_fields]  # type: ignore
-
-    def revert_to_history_instance(self, history_instance):
-        if history_instance.instance == self:
-            return
-        history_instance.instance.save()
-
-    def revert_to_history_id(self, history_id):
-        history_instance = HistoricalVendor.objects.filter(id=history_id).first()  # type: ignore
-        if history_instance:
-            self.revert_to_history_instance(history_instance)
 
     def save(self, *args, **kwargs):
         kwargs = super().set_last_modified_by(**kwargs)
@@ -103,12 +139,11 @@ class Vendor(ModelWithLastModified):
         super().save(*args, **kwargs)
 
     def mark_as_deleted(self, user: UserAccount):
-        self.deleted = True
-        self.save(user=user)
-        return self.id
+        return self.delete(user=user)
 
     def delete(self, *args, **kwargs):
         user = kwargs.pop("user", None)
+        refuse_deletion_while_owed(self.amount_due(), "vendor")
         self.deleted = True
         if user:
             self.save(user=user)
@@ -116,11 +151,21 @@ class Vendor(ModelWithLastModified):
             self.save()
         return self.id
 
-    def debt(self, order_id: int | None = None):
-        filters = [Q(deleted=False)]
+    def amount_due(self) -> Decimal:
+        return total_due(self.sales.all())  # type: ignore
+
+    @classmethod
+    def with_amount_due(cls, order_id: int | None = None):
+        counted_sales = Q(sales__deleted=False)
         if order_id:
-            filters.append(Q(order__id=order_id))
-        return sum([sale.debt for sale in self.sales.filter(*filters)])  # type: ignore
+            counted_sales &= Q(sales__order_id=order_id)
+        return cls.objects.select_related("location").annotate(
+            debt=Coalesce(
+                Sum("sales__debt", filter=counted_sales),
+                Decimal("0"),
+                output_field=MONEY_TOTAL,
+            )
+        )
 
     def __str__(self):
         username = (
@@ -131,12 +176,6 @@ class Vendor(ModelWithLastModified):
             f"location={self.location.name}, "
             f"last_modified_by={username})>"
         )
-
-    @classmethod
-    def vendors_by_order(cls, order_id: int):
-        sales = Sale.objects.filter(order_id=order_id, deleted=False)
-        vendors = Vendor.objects.filter(sales__in=sales).distinct()
-        return vendors
 
     def is_visible_to(self, user):
         return user.is_admin or self.location.users.filter(id=user.id).exists()
@@ -207,13 +246,13 @@ class Order(ModelWithLastModified):
         instance_values = [
             self.name,
             self.date,
-            self.location.id,
+            self.location_id,
             self.price_per_item,
             self.quantity,
             self.current_sale_price,
             self.deleted,
             self.created_at,
-            self.last_modified_by.id,  # type: ignore
+            self.last_modified_by_id,
             self.last_modified,
         ]
 
@@ -231,35 +270,13 @@ class Order(ModelWithLastModified):
         super().save(*args, **kwargs)
 
     def mark_as_deleted(self, user: UserAccount):
-        self.last_modified = datetime.utcnow()
-        self.last_modified_by = user
+        refuse_deletion_while_owed(self.amount_due(), "item")
         self.deleted = True
-        self.save()
+        self.save(user=user)
         return self.id
 
-    def cost(self, vendor: Vendor | None = None):
-        if vendor:
-            order_sales = self.sales.filter(vendor=vendor, deleted=False)  # type: ignore
-            order_quantity = sum([sale.quantity for sale in order_sales])
-            return self.price_per_item * order_quantity
-        return self.total_price
-
-    def revenue(self, vendor: Vendor | None = None):
-        if vendor:
-            order_sales = self.sales.filter(vendor=vendor, deleted=False)  # type: ignore
-        else:
-            order_sales = self.sales.filter(deleted=False)  # type: ignore
-        return sum([sale.revenue() for sale in order_sales])
-
-    def profit(self, vendor: Vendor | None = None):
-        return self.revenue(vendor) - self.cost(vendor)
-
-    def profit_percentage(self, vendor: Vendor | None = None):
-        cost = self.cost(vendor)
-        return (self.revenue(vendor) - cost) / cost * 100
-
-    def current_quantity(self):
-        return self.quantity - self.sold_quantity()
+    def amount_due(self) -> Decimal:
+        return total_due(self.sales.all())  # type: ignore
 
     def sold_quantity(self, exclude_sale_id: int | None = None):
         sales = self.sales.filter(deleted=False)  # type: ignore
@@ -362,15 +379,15 @@ class Sale(ModelWithLastModified):
             "last_modified_by_id",
         ]
         instance_values = [
-            self.order.id,
-            self.vendor.id,
+            self.order_id,
+            self.vendor_id,
             self.date,
             self.quantity,
             self.price_per_item,
             self.debt,
             self.deleted,
             self.created_at,
-            self.last_modified_by.id,
+            self.last_modified_by_id,
         ]
 
         return instance_values != [self._loaded_values[field] for field in loaded_fields]  # type: ignore
@@ -381,23 +398,24 @@ class Sale(ModelWithLastModified):
         kwargs = super().set_last_modified_by(**kwargs)
         self.full_clean()
         super().save(*args, **kwargs)
+        if self.order.deleted:
+            return
         self.order.last_modified = self.last_modified
         self.order.last_modified_by = self.last_modified_by
-        self.order.current_sale_price = self.price_per_item
+        if not self.deleted:
+            self.order.current_sale_price = self.price_per_item
         self.order.save()
 
     def mark_as_deleted(self, user: UserAccount):
-        self.order.last_modified = datetime.utcnow()
-        self.order.last_modified_by = user
-        self.order.save()
         self.deleted = True
-        self.save()
+        self.save(user=user)
         return self.id
 
     def delete(self, *args, **kwargs):
         user = kwargs.pop("user", None)
-        self.order.last_modified = datetime.utcnow()
-        self.order.last_modified_by = user
+        self.order.last_modified = timezone.now()
+        if user:
+            self.order.last_modified_by = user
         self.order.save()
         return super().delete(*args, **kwargs)
 
@@ -438,17 +456,11 @@ class Sale(ModelWithLastModified):
     def profit(self):
         return self.revenue() - self.cost()
 
-    def profit_percentage(self):
-        return (self.revenue() - self.cost()) / self.cost * 100
-
     def profit_per_item(self):
         return (self.revenue() - self.cost()) / self.quantity
 
     def potential_profit(self):
         return self.potential_revenue() - self.cost()
-
-    def potential_profit_percentage(self):
-        return (self.potential_revenue() - self.cost()) / self.cost * 100
 
     def potential_profit_per_item(self):
         return (self.potential_revenue() - self.cost()) / self.quantity

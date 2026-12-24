@@ -1,9 +1,9 @@
 import json
 import os
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from items.models import ItemLocation, Order, Sale, Vendor
 from openai import OpenAI
 
@@ -95,42 +95,59 @@ def financial_lookup(user, active_location_id, arguments):
     if location_name and not locations.exists():
         return {"clarification": "That school is unavailable or does not exist."}
     vendor_name = arguments.get("vendor_name")
-    vendors = Vendor.objects.filter(location__in=locations, deleted=False)
+    open_sales = Sale.objects.filter(order__location__in=locations, deleted=False, debt__gt=0)
+    vendors = Vendor.objects.filter(
+        Q(deleted=False) | Q(id__in=open_sales.values("vendor_id")), location__in=locations
+    )
     if vendor_name:
         vendors = vendors.filter(name__iexact=vendor_name)
         if not vendors.exists():
             return {"clarification": "That vendor is unavailable or does not exist."}
         if not location_name and vendors.values("location_id").distinct().count() > 1:
             return {"clarification": "That vendor name exists at multiple schools; please name the school."}
+    order_name = arguments.get("order_name")
     if kind in {"vendor_debt", "debt_summary", "unpaid_sales"}:
-        sales = Sale.objects.filter(order__location__in=locations, deleted=False, debt__gt=0).select_related("vendor", "order__location", "order")
+        orders = Order.objects.filter(
+            Q(deleted=False) | Q(id__in=open_sales.values("order_id")), location__in=locations
+        )
+    else:
+        orders = Order.objects.filter(location__in=locations, deleted=False)
+    if order_name:
+        orders = orders.filter(name__iexact=order_name)
+        if not orders.exists():
+            return {"clarification": "That order is unavailable or does not exist."}
+    if kind in {"vendor_debt", "debt_summary", "unpaid_sales"}:
+        sales = open_sales.select_related("vendor", "order__location")
         if vendor_name:
             sales = sales.filter(vendor__in=vendors)
+        if order_name:
+            sales = sales.filter(order__in=orders)
         if kind == "unpaid_sales":
             return {"unpaid_sales": [{"vendor": sale.vendor.name, "school": sale.order.location.name, "item": sale.order.name, "quantity": sale.quantity, "due_rs": sale.debt} for sale in sales.order_by("-debt")[:arguments["limit"]]]}
         debt_rows = sales.values("vendor__name", "order__location__name").annotate(due_rs=Sum("debt")).order_by("-due_rs")
         return {"outstanding_debt": list(debt_rows[:arguments["limit"]]), "total_due_rs": sales.aggregate(total=Sum("debt"))["total"] or Decimal("0")}
-    orders = Order.objects.filter(location__in=locations, deleted=False).prefetch_related("sales", "location")
-    if arguments.get("order_name"):
-        orders = orders.filter(name__iexact=arguments["order_name"])
-        if not orders.exists():
-            return {"clarification": "That order is unavailable or does not exist."}
+    vendor_ids = set(vendors.values_list("id", flat=True)) if vendor_name else None
     rows = []
-    for order in orders:
-        sales = [sale for sale in order.sales.all() if not sale.deleted]
+    for order in orders.select_related("location").prefetch_related("sales"):
+        active_sales = [sale for sale in order.sales.all() if not sale.deleted]
+        sales = [sale for sale in active_sales if vendor_ids is None or sale.vendor_id in vendor_ids]
+        if vendor_name and not sales:
+            continue
         profit = sum((sale.profit() for sale in sales), Decimal("0"))
         potential = sum((sale.potential_profit() for sale in sales), Decimal("0"))
-        rows.append({"school": order.location.name, "item": order.name, "profit_rs": profit, "potential_profit_rs": potential, "margin_percent": (profit / order.total_price * 100) if order.total_price else Decimal("0"), "remaining_stock": order.current_quantity()})
+        remaining_stock = order.quantity - sum(sale.quantity for sale in active_sales)
+        rows.append({"school": order.location.name, "item": order.name, "profit_rs": profit, "potential_profit_rs": potential, "margin_percent": (profit / order.total_price * 100) if order.total_price else Decimal("0"), "remaining_stock": remaining_stock})
+    rows.sort(key=lambda row: row["profit_rs"])
+    loss_making = [row for row in rows if row["profit_rs"] < 0][:arguments["limit"]]
+    most_profitable = [row for row in reversed(rows) if row["profit_rs"] > 0][:arguments["limit"]]
     if kind == "financial_summary":
-        rows.sort(key=lambda row: row["profit_rs"])
         return {
             "total_profit_rs": sum((r["profit_rs"] for r in rows), Decimal("0")),
             "total_potential_profit_rs": sum((r["potential_profit_rs"] for r in rows), Decimal("0")),
-            "loss_making_orders": rows[:arguments["limit"]],
-            "most_profitable_orders": rows[-arguments["limit"]:][::-1],
+            "loss_making_orders": loss_making,
+            "most_profitable_orders": most_profitable,
         }
-    rows.sort(key=lambda row: row["profit_rs"])
-    return {"orders": rows[:arguments["limit"]] if kind == "loss_making_orders" else rows[-arguments["limit"]:][::-1]}
+    return {"orders": loss_making if kind == "loss_making_orders" else most_profitable}
 
 
 def _balanced_end(text, start):
@@ -471,7 +488,7 @@ def estimated_cost(usage, model):
         input_rate = Decimal(os.environ[prefix + "INPUT_PER_MILLION"])
         cached_input_rate = Decimal(os.environ[prefix + "CACHED_INPUT_PER_MILLION"])
         output_rate = Decimal(os.environ[prefix + "OUTPUT_PER_MILLION"])
-    except (KeyError, ValueError):
+    except (KeyError, InvalidOperation):
         return None
     input_tokens = Decimal(usage.get("input_tokens") or 0)
     cached_tokens = Decimal(usage.get("cached_input_tokens") or 0)

@@ -1,17 +1,16 @@
 'use client';
 
-import { ConnectionError, OptionalErrorElement, Spinner } from '@/components';
+import { ConnectionError, LoadError, Spinner } from '@/components';
 import { ICON_SM } from '@/consts';
 import {
-  APP_LOGIN,
   APP_MANAGE_VENDORS,
   APP_RECEIVABLES,
 } from '@/consts/urls';
 import {
-  useDeleteOrder,
   useLocalStorage,
   useLocations,
   useOrders,
+  useSignedOutRedirect,
 } from '@/hooks';
 import { isOrderResponseArray } from '@/predicates';
 import { Location } from '@/types';
@@ -19,7 +18,7 @@ import { preFetchVendors as preFetchAdditionalVendorDetails } from '@/utils/requ
 import { Button, Link, Spacer } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, HandCoins, Store } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   CreateOrderModal,
   MoreInformation,
@@ -28,23 +27,20 @@ import {
 
 export default function Orders() {
   const locationId = usePathname().split('/')[3];
-  const router = useRouter();
-  const { error, isError, isLoading, data: orders } = useOrders(locationId);
+  const { error, isLoading, data: orders, refetch } = useOrders(locationId);
+  const isSignedOut = useSignedOutRedirect(error);
   const { data: locations } = useLocations();
   const [detailsHidden, setDetailsHidden] = useLocalStorage(
     'items/detailsHidden',
     true
   );
-  const deleteOrder = useDeleteOrder();
   const queryClient = useQueryClient();
 
-  if (isError) {
-    const comp = <OptionalErrorElement errorMessage={error.message} />;
-    if (comp) {
-      return comp;
-    } else {
-      router.push(APP_LOGIN);
-    }
+  if (isSignedOut) {
+    return null;
+  }
+  if (error && !orders) {
+    return <LoadError error={error} onRetry={refetch} />;
   }
 
   const location = locations?.find(
@@ -60,6 +56,7 @@ export default function Orders() {
 
   return (
     <div className='flex w-full flex-col justify-center p-4 lg:px-6'>
+      {error && <LoadError error={error} onRetry={refetch} />}
       <header className='mx-auto flex w-full max-w-6xl items-center gap-3 py-5'>
         <span className='flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-primary'>
           <Store size={22} />
@@ -121,11 +118,7 @@ export default function Orders() {
         </div>
       </div>
       <Spacer y={4} />
-      <OrdersTanStackTable
-        locationId={locationId}
-        orders={orders}
-        deleteOrder={deleteOrder}
-      />
+      <OrdersTanStackTable locationId={locationId} orders={orders} />
     </div>
   );
 }

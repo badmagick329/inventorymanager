@@ -1,31 +1,55 @@
 'use client';
 
 import { NEXT_ADMIN, NEXT_USERS_ME } from '@/consts/urls';
+import { isForbiddenError, isSignedOutError } from '@/utils/server-errors';
 import axios from 'axios';
-import { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
 
-type GlobalContextType = {
+type Session = {
+  status: 'loading' | 'ready' | 'signed-out' | 'error';
   isAdmin: boolean | null;
   username: string | null;
 };
 
-const GlobalContext = createContext<GlobalContextType>({
+const LOADING_SESSION: Session = {
+  status: 'loading',
   isAdmin: null,
   username: null,
+};
+
+const GlobalContext = createContext<Session & { retry: () => void }>({
+  ...LOADING_SESSION,
+  retry: () => {},
 });
 
-async function fetchData(
-  setIsAdmin: (value: boolean) => void,
-  setUsername: (value: string) => void
-) {
-  const adminRequest = axios.get(NEXT_ADMIN);
-  const usersMeRequest = axios.get(NEXT_USERS_ME);
-  const result = await Promise.allSettled([adminRequest, usersMeRequest]);
-  const adminResult = result[0].status === 'fulfilled' ? true : false;
-  const usernameResult =
-    result[1].status === 'fulfilled' ? result[1].value.data.username : '';
-  setIsAdmin(adminResult);
-  setUsername(usernameResult);
+async function fetchSession(): Promise<Session> {
+  const [adminResult, userResult] = await Promise.allSettled([
+    axios.get(NEXT_ADMIN),
+    axios.get(NEXT_USERS_ME),
+  ]);
+  const adminError =
+    adminResult.status === 'rejected' ? adminResult.reason : null;
+  const userError = userResult.status === 'rejected' ? userResult.reason : null;
+  const isNotAdmin = isForbiddenError(adminError);
+
+  if (
+    isSignedOutError(userError) ||
+    (isSignedOutError(adminError) && !isNotAdmin)
+  ) {
+    return { status: 'signed-out', isAdmin: false, username: '' };
+  }
+
+  const isAdmin = isNotAdmin ? false : adminError ? null : true;
+  const username =
+    userResult.status === 'fulfilled' ? userResult.value.data.username : null;
+  const isKnown = isAdmin !== null && username !== null;
+  return { status: isKnown ? 'ready' : 'error', isAdmin, username };
 }
 
 export const GlobalContextProvider = ({
@@ -33,26 +57,28 @@ export const GlobalContextProvider = ({
 }: {
   children: React.ReactNode;
 }) => {
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const [username, setUsername] = useState<string | null>(null);
+  const [session, setSession] = useState<Session>(LOADING_SESSION);
+
+  const load = useCallback(async () => setSession(await fetchSession()), []);
+
+  const retry = useCallback(() => {
+    setSession((current) => ({ ...current, status: 'loading' }));
+    load();
+  }, [load]);
 
   useEffect(() => {
-    fetchData(setIsAdmin, setUsername);
-  }, []);
+    load();
+  }, [load]);
 
   return (
-    <GlobalContext.Provider value={{ isAdmin, username }}>
+    <GlobalContext.Provider value={{ ...session, retry }}>
       {children}
     </GlobalContext.Provider>
   );
 };
 
-export const useAdminStatus = (): boolean | null => {
-  const { isAdmin } = useContext(GlobalContext);
-  return isAdmin;
-};
+export const useSession = () => useContext(GlobalContext);
 
-export const useUsername = (): string | null => {
-  const { username } = useContext(GlobalContext);
-  return username;
-};
+export const useAdminStatus = (): boolean | null => useSession().isAdmin;
+
+export const useUsername = (): string | null => useSession().username;

@@ -1,6 +1,7 @@
 import { HelpTooltip } from '@/components';
 import { useVendors } from '@/hooks';
 import { SaleFormValues, VendorResponse } from '@/types';
+import { activeVendors } from '@/utils';
 import { Autocomplete, AutocompleteItem } from "@heroui/react";
 import {
   Control,
@@ -31,7 +32,8 @@ export default function SaleVendor({
   if (isError || !data || isLoading) {
     return null;
   }
-  const existingNames = data.map((vendor: VendorResponse) => vendor.name);
+  const vendors: VendorResponse[] = activeVendors(data);
+  const existingNames = vendors.map((vendor) => vendor.name);
 
   return (
     <div className='flex flex-col items-end gap-2'>
@@ -57,7 +59,7 @@ export default function SaleVendor({
               labelPlacement='outside'
               placeholder=' '
               isLoading={isLoading}
-              defaultItems={data}
+              defaultItems={vendors}
               onInputChange={onChange}
               inputValue={value}
               allowsCustomValue

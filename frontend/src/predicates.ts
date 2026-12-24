@@ -128,7 +128,8 @@ export function isVendorResponse(body: any): body is VendorResponse {
     typeof body.id === 'number' &&
     typeof body.name === 'string' &&
     typeof body.location === 'string' &&
-    typeof body.debt === 'number'
+    typeof body.debt === 'number' &&
+    typeof body.deleted === 'boolean'
   );
 }
 

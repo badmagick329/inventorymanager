@@ -2,9 +2,11 @@ import {
   BlockImplicitSubmit,
   CancelButton,
   CreateButton,
+  FormError,
+  FormLoadError,
+  FormLoading,
   ItemFormHeader,
   ReportProblem,
-  Spinner,
   UpdateButton,
 } from '@/components';
 import {
@@ -14,10 +16,12 @@ import {
   useOrderDetail,
   useSaleFormDefaults,
 } from '@/hooks';
+import { SaleFormDefaults } from '@/hooks/useSaleFormDefaults';
 import { isOrderResponse } from '@/predicates';
 import { SaleFormValues } from '@/types';
+import { getSaleMoney } from '@/utils/sale-payment';
+import { showServerError } from '@/utils/server-errors';
 import { Checkbox, ModalContent, ModalFooter } from '@heroui/react';
-import axios from 'axios';
 import React, { useState } from 'react';
 import { UseFormSetError, useForm } from 'react-hook-form';
 
@@ -31,6 +35,15 @@ import {
 
 type CreateSaleMutation = ReturnType<typeof useCreateSale>['mutateAsync'];
 
+const FIELD_BY_ERROR_KEY = {
+  vendor: 'vendor',
+  date: 'date',
+  quantity: 'quantity',
+  price_per_item: 'salePrice',
+  amount_paid: 'amountPaid',
+  debt: 'amountPaid',
+} as const;
+
 type CreateSaleFormProps = {
   locationId: string;
   orderId: string;
@@ -39,16 +52,29 @@ type CreateSaleFormProps = {
 };
 
 export default function CreateSaleForm(props: CreateSaleFormProps) {
-  const { data: defaultValues } = useSaleFormDefaults({
+  const {
+    data: defaults,
+    isError,
+    refetch,
+  } = useSaleFormDefaults({
     locationId: props.locationId,
     orderId: props.orderId,
     saleId: props.saleId,
   });
 
-  if (!defaultValues) {
-    return <Spinner />;
+  if (isError) {
+    return (
+      <FormLoadError
+        message='Could not load this sale'
+        onRetry={refetch}
+        onClose={props.onClose}
+      />
+    );
   }
-  return <SaleForm {...props} defaultValues={defaultValues} />;
+  if (!defaults) {
+    return <FormLoading onCancel={props.saleId ? props.onClose : undefined} />;
+  }
+  return <SaleForm {...props} defaults={defaults} />;
 }
 
 function SaleForm({
@@ -56,8 +82,8 @@ function SaleForm({
   orderId,
   onClose,
   saleId,
-  defaultValues,
-}: CreateSaleFormProps & { defaultValues: SaleFormValues }) {
+  defaults,
+}: CreateSaleFormProps & { defaults: SaleFormDefaults }) {
   const [isSalePricePerItem, setIsSalePricePerItem] = useState(true);
   const [isAmountPaidPerItem, setIsAmountPaidPerItem] = useState(false);
   const [value, updateValue] = useLocalStorage('showHelp', true);
@@ -71,7 +97,7 @@ function SaleForm({
     getValues,
     watch,
   } = useForm<SaleFormValues>({
-    defaultValues,
+    defaultValues: defaults.values,
     mode: 'onBlur',
     reValidateMode: 'onChange',
   });
@@ -80,7 +106,7 @@ function SaleForm({
   const availableQuantity = isOrderResponse(order)
     ? order.quantity -
       order.soldQuantity +
-      (saleId ? Number(defaultValues.quantity) || 0 : 0)
+      (saleId ? Number(defaults.values.quantity) || 0 : 0)
     : undefined;
   const { failure, recordFailure } = useFailureReporting({
     action: saleId ? 'sale_update' : 'sale_create',
@@ -100,11 +126,12 @@ function SaleForm({
             isAmountPaidPerItem,
             locationId,
             orderId,
-            saleId,
             createSale.mutateAsync,
             onClose,
             setError,
-            recordFailure
+            recordFailure,
+            saleId,
+            defaults.lastModified
           );
         })}
       >
@@ -161,7 +188,6 @@ function SaleForm({
                   formState={formState}
                   control={control}
                   showHelpText={value}
-                  getValues={getValues}
                   setValue={setValue}
                   watch={watch}
                   isAmountPaidPerItem={isAmountPaidPerItem}
@@ -175,6 +201,7 @@ function SaleForm({
                   per Item
                 </Checkbox>
               </div>
+              <FormError message={formState.errors.root?.message} />
               <ModalFooter>
                 <CancelButton onCancel={onClose} />
                 {saleId ? (
@@ -197,76 +224,24 @@ async function submitForm(
   isAmountPaidPerItem: boolean,
   locationId: string,
   orderId: string,
-  saleId: string | undefined,
   mutateAsync: CreateSaleMutation,
   onClose: () => void,
   setError: UseFormSetError<SaleFormValues>,
-  recordFailure?: (
-    error: unknown,
-    submittedData: Record<string, string | number | boolean | null>
-  ) => void
+  recordFailure: ReturnType<typeof useFailureReporting>['recordFailure'],
+  saleId?: string,
+  lastModified?: string
 ) {
-  const date = data.date ? data.date : null;
-  const quantity = Number(data.quantity);
-  const salePrice = Number(data.salePrice);
-  const vendorName = data.vendor.trim();
-  const pricePerItem = isSalePricePerItem ? salePrice : salePrice / quantity;
-  const amountPaid = isAmountPaidPerItem
-    ? Number(data.amountPaid) * quantity
-    : Number(data.amountPaid);
   const sale = {
-    vendor: vendorName,
-    date,
-    quantity,
-    pricePerItem,
-    amountPaid,
+    vendor: data.vendor.trim(),
+    date: data.date || null,
+    quantity: Number(data.quantity),
+    ...getSaleMoney({ ...data, isSalePricePerItem, isAmountPaidPerItem }),
   };
   try {
-    await mutateAsync({ locationId, orderId, saleId, sale });
+    await mutateAsync({ locationId, orderId, saleId, sale, lastModified });
     onClose();
   } catch (error) {
-    recordFailure?.(error, sale);
-    handleFormError(error, setError);
-  }
-}
-
-function handleFormError(
-  error: any,
-  setError: UseFormSetError<SaleFormValues>
-) {
-  if (axios.isAxiosError(error)) {
-    const errorData = error.response?.data;
-    if (errorData) {
-      for (const [field, messages] of Object.entries(errorData)) {
-        if (!Array.isArray(messages) || messages.length === 0) {
-          continue;
-        }
-        const message = messages[0];
-        if (typeof message !== 'string') {
-          continue;
-        }
-        setError(mapErrorKeyToField(field), { type: 'manual', message });
-        return;
-      }
-    }
-  }
-  setError('vendor', { type: 'manual', message: 'An error occurred' });
-  console.error(error);
-}
-
-function mapErrorKeyToField(key: string) {
-  switch (key) {
-    case 'vendor':
-      return 'vendor';
-    case 'date':
-      return 'date';
-    case 'quantity':
-      return 'quantity';
-    case 'price_per_item':
-      return 'salePrice';
-    case 'debt':
-      return 'amountPaid';
-    default:
-      return 'vendor';
+    recordFailure(error, sale);
+    showServerError(error, setError, FIELD_BY_ERROR_KEY);
   }
 }

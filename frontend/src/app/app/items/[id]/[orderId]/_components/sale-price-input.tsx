@@ -28,6 +28,7 @@ export default function SalePrice({
           <Input
             data-testid='sale-price-input'
             type='number'
+            step='any'
             variant='flat'
             autoComplete='off'
             label='Sale Price'

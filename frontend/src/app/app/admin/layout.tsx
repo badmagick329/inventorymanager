@@ -1,26 +1,35 @@
 'use client';
 
-import { useAdminStatus } from '@/app/context/global-context-provider';
-import { APP_LOGIN } from '@/consts/urls';
+import { useSession } from '@/app/context/global-context-provider';
+import { ConnectionError } from '@/components';
 import { useLogout } from '@/hooks';
-import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 
 export default function AdminLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const router = useRouter();
-  const logout = useLogout();
-  const isAdmin = useAdminStatus();
+  const { mutate: logout } = useLogout();
+  const { status, isAdmin, retry } = useSession();
+  const isDenied = isAdmin === false;
 
-  if (isAdmin === null) {
-    return null;
+  useEffect(() => {
+    if (isDenied) {
+      logout();
+    }
+  }, [isDenied, logout]);
+
+  if (isAdmin) {
+    return <>{children}</>;
   }
-  if (!isAdmin) {
-    logout.mutate();
-    router.push(APP_LOGIN);
-    return null;
+  if (status === 'error' && !isDenied) {
+    return (
+      <ConnectionError
+        message='Could not check your admin access'
+        onRetry={retry}
+      />
+    );
   }
-  return <>{children}</>;
+  return null;
 }

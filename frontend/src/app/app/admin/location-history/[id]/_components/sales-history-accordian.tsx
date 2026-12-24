@@ -1,7 +1,7 @@
 import ItemChangeText from '@/components/item-change-text';
 import { ICON_MD } from '@/consts';
 import { SaleHistory } from '@/types';
-import { UTCStringtoLocalDate, injectDeltasWithUser } from '@/utils';
+import { formatTimestamp, injectDeltasWithUser } from '@/utils';
 import { Accordion, AccordionItem } from "@heroui/react";
 import { DollarSign } from 'lucide-react';
 import React, { useMemo } from 'react';
@@ -43,11 +43,9 @@ export default function SaleHistoryAccordian({
             </span>
             <ItemChangeText
               totalChanges={totalChanges}
-              created={saleHistory.first.created}
+              created={formatTimestamp(saleHistory.first.created)}
               lastModifiedBy={saleHistory.first.lastModifiedBy}
-              lastModified={UTCStringtoLocalDate(
-                saleHistory.first.lastModified
-              ).toLocaleString()}
+              lastModified={formatTimestamp(saleHistory.first.lastModified)}
             />
           </div>
         }

@@ -10,7 +10,9 @@ import {
 import { TanStackTable } from '@/app/app/items/_table/TanStackTable';
 import { usePersistedTableState } from '@/app/app/items/_table/usePersistedTableState';
 import { BaseTableState } from '@/app/app/items/_table/types';
-import { DeleteSale, SaleResponse } from '@/types';
+import { SaleResponse } from '@/types';
+import { useMemo } from 'react';
+
 import { SalesTableToolbar } from './toolbar';
 import { getSalesColumns } from './columns';
 
@@ -25,21 +27,24 @@ export function SalesTanStackTable({
   locationId,
   orderId,
   sales,
-  deleteSale,
 }: {
   locationId: string;
   orderId: string;
   sales: SaleResponse[];
-  deleteSale: DeleteSale;
 }) {
   const [tableState, setTableState] = usePersistedTableState<BaseTableState>(
     `items/${locationId}/order/${orderId}/salesTableState`,
     defaultState
   );
 
+  const columns = useMemo(
+    () => getSalesColumns({ locationId, orderId }),
+    [locationId, orderId]
+  );
   const table = useReactTable({
     data: sales,
-    columns: getSalesColumns({ locationId, orderId, deleteSale }),
+    columns,
+    getRowId: (sale) => sale.id.toString(),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),

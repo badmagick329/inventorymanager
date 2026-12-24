@@ -22,11 +22,13 @@ import useAssistantActivity from './useAssistantActivity';
 import useOrders from './useOrders';
 import useSaleFormDefaults from './useSaleFormDefaults';
 import useSales from './useSales';
+import useSignedOutRedirect from './useSignedOutRedirect';
 import useSubmitLocation from './useSubmitLocation';
 import useSubmitLoginForm from './useSubmitLoginForm';
 import useSubmitUser from './useSubmitUser';
 import useUsers from './useUsers';
 import useVendors from './useVendors';
+import useRecordPayment from './useRecordPayment';
 import useReceivables, { useVendorReceivables } from './useReceivables';
 
 export {
@@ -39,6 +41,8 @@ export {
   useCreateUser,
   useOrders,
   useSales,
+  useSignedOutRedirect,
+  useRecordPayment,
   useCreateOrder,
   useDeleteOrder,
   useDeleteSale,

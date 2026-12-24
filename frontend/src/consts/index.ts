@@ -1,5 +1,6 @@
 export const SHORT_STALE_TIME = 10 * 1000;
 export const TOKEN_KEY = 'auth-token';
+export const NO_TOKEN_MESSAGE = 'no token';
 // Shared by login and logout so the clearing cookie always matches the one it
 // replaces. Secure is limited to production so `next dev` over plain HTTP can
 // still log in.

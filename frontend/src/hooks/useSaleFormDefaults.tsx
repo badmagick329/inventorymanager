@@ -1,10 +1,9 @@
 import { NEXT_SALE_DETAIL } from '@/consts/urls';
 import { isSaleResponse } from '@/predicates';
 import { queryKeys } from '@/consts/queryKeys';
-import {
-  getOrderByOrderId,
-  getSaleBySaleId,
-} from '@/utils/query-client-reader';
+import { SaleFormValues } from '@/types';
+import { getSaleAmounts } from '@/utils';
+import { getOrderByOrderId } from '@/utils/query-client-reader';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
@@ -14,6 +13,11 @@ type useSaleFormDefaultsProps = {
   locationId: string;
   orderId: string;
   saleId?: string;
+};
+
+export type SaleFormDefaults = {
+  values: SaleFormValues;
+  lastModified?: string;
 };
 
 /**
@@ -28,23 +32,33 @@ export default function useSaleFormDefaults({
   const queryClient = useQueryClient();
   useOrders(locationId);
 
-  async function fetchDefaults() {
-    const order = getOrderByOrderId(orderId, locationId, queryClient);
-    const salePrice = order ? order.currentSalePrice.toString() : '';
+  async function fetchDefaults(): Promise<SaleFormDefaults> {
     if (!saleId) {
-      return createSaleDefaultValues(salePrice);
+      const order = getOrderByOrderId(orderId, locationId, queryClient);
+      return {
+        values: {
+          vendor: '',
+          date: '',
+          quantity: '',
+          salePrice: order ? order.currentSalePrice.toString() : '',
+          amountPaid: '',
+        },
+      };
     }
-    const sale = getSaleBySaleId(saleId, orderId, queryClient);
-    if (sale) {
-      return createSaleDefaultValues(salePrice, sale);
+    const { data } = await axios.get(`${NEXT_SALE_DETAIL}/${saleId}`);
+    if (!isSaleResponse(data)) {
+      throw new Error('The sale in the server response is not valid');
     }
-    try {
-      const response = await axios.get(`${NEXT_SALE_DETAIL}/${saleId}`);
-      return createSaleDefaultValues(salePrice, response.data);
-    } catch (error) {
-      console.error(`error during sales defaults. ${error}`);
-      return createSaleDefaultValues(salePrice);
-    }
+    return {
+      values: {
+        vendor: data.vendor,
+        date: data.date || '',
+        quantity: data.quantity.toString(),
+        salePrice: data.pricePerItem.toString(),
+        amountPaid: getSaleAmounts(data).amountPaid.toString(),
+      },
+      lastModified: data.lastModified,
+    };
   }
 
   return useQuery({
@@ -54,25 +68,4 @@ export default function useSaleFormDefaults({
     gcTime: 0,
     retry: false,
   });
-}
-
-export function createSaleDefaultValues(salePrice: string, sale?: any) {
-  if (!isSaleResponse(sale)) {
-    return {
-      vendor: '',
-      date: '',
-      quantity: '',
-      salePrice,
-      amountPaid: '',
-    };
-  }
-  const totalSalePrice = sale.pricePerItem * sale.quantity;
-  const amountPaid = totalSalePrice - sale.debt;
-  return {
-    vendor: sale.vendor,
-    date: sale.date || '',
-    quantity: sale.quantity.toString(),
-    salePrice: sale.pricePerItem.toString(),
-    amountPaid: amountPaid.toString(),
-  };
 }

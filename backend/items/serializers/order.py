@@ -1,6 +1,17 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
+from django.db.models import prefetch_related_objects
 from django.db.utils import IntegrityError
 from items.models import ItemLocation, Order, Sale, Vendor
+from items.serializers.values import (
+    parse_money,
+    parse_name,
+    parse_quantity,
+    timestamp,
+    to_money,
+    username_of,
+)
 from rest_framework import serializers
 from users.models import UserAccount
 from utils.errors import ErrorHandler, ValidationErrorWithMessage
@@ -16,7 +27,7 @@ class OrderSerializer(serializers.BaseSerializer):
             )
         order = Order(
             name=validated_data["name"],
-            date=validated_data.get("date"),
+            date=validated_data["date"],
             location=location,
             price_per_item=validated_data["pricePerItem"],
             quantity=validated_data["quantity"],
@@ -31,15 +42,11 @@ class OrderSerializer(serializers.BaseSerializer):
         return order
 
     def update(self, instance, validated_data):
-        instance.name = validated_data.get("name", instance.name).strip()
-        instance.date = validated_data.get("date", instance.date)
-        instance.price_per_item = validated_data.get(
-            "pricePerItem", instance.price_per_item
-        )
-        instance.quantity = validated_data.get("quantity", instance.quantity)
-        instance.current_sale_price = validated_data.get(
-            "currentSalePrice", instance.current_sale_price
-        )
+        instance.name = validated_data["name"]
+        instance.date = validated_data["date"]
+        instance.price_per_item = validated_data["pricePerItem"]
+        instance.quantity = validated_data["quantity"]
+        instance.current_sale_price = validated_data["currentSalePrice"]
         try:
             instance.save(user=validated_data["user"])
         except ValidationError as e:
@@ -49,32 +56,30 @@ class OrderSerializer(serializers.BaseSerializer):
         return instance
 
     def to_internal_value(self, data):
-        location_id = data.get("locationId")
-        date = data.get("date")
-        name = data.get("name").strip() if data.get("name") else None
-        try:
-            price_per_item = round(data.get("pricePerItem"), 2)
-        except TypeError:
-            price_per_item = None
-        quantity = data.get("quantity")
-        try:
-            current_sale_price = round(data.get("currentSalePrice"), 2)
-        except TypeError:
-            current_sale_price = None
-        user = data.get("user")
+        price_per_item = parse_money(
+            data, "pricePerItem", "price_per_item", "Price", Decimal("0.01")
+        )
+        current_sale_price = parse_money(
+            data,
+            "currentSalePrice",
+            "current_sale_price",
+            "Sale price",
+            Decimal("0.01"),
+        )
         return {
-            "locationId": location_id,
-            "date": date,
-            "name": name,
-            "pricePerItem": price_per_item,
-            "quantity": quantity,
-            "currentSalePrice": current_sale_price,
-            "user": user,
+            "locationId": data.get("locationId"),
+            "date": data.get("date") or None,
+            "name": parse_name(data, "name", "Item name cannot be empty"),
+            "pricePerItem": to_money(price_per_item),
+            "quantity": parse_quantity(data),
+            "currentSalePrice": to_money(current_sale_price),
+            "user": data.get("user"),
         }
 
     def to_representation(self, instance):
         date_repr = instance.date.strftime("%Y-%m-%d") if instance.date else None
-        sales = instance.sales.filter(deleted=False)
+        prefetch_related_objects([instance], "sales__vendor")
+        sales = [sale for sale in instance.sales.all() if not sale.deleted]
         profit_per_item = sum([sale.profit_per_item() for sale in sales])
         total_profit = sum([sale.profit() for sale in sales])
         debt = sum([sale.debt for sale in sales])
@@ -99,9 +104,9 @@ class OrderSerializer(serializers.BaseSerializer):
             "amountPaid": amount_paid,
             "potentialProfit": potential_profit,
             "vendors": vendors,
-            "created": instance.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "lastModifiedBy": instance.last_modified_by.username,
-            "lastModified": instance.last_modified.strftime("%Y-%m-%d %H:%M:%S"),
+            "created": timestamp(instance.created_at),
+            "lastModifiedBy": username_of(instance.last_modified_by),
+            "lastModified": timestamp(instance.last_modified),
         }
 
 
@@ -164,8 +169,8 @@ class OrderDeltaSerializer:
         serialized_changes = list()
         for change in self.delta.changes:
             if change.field == "last_modified_by":
-                old_username = username_or_none(change.old)
-                new_username = username_or_none(change.new)
+                old_username = username_from_id(change.old)
+                new_username = username_from_id(change.new)
 
                 serialized = {
                     "field": self.field_map.get(change.field, change.field),
@@ -181,7 +186,7 @@ class OrderDeltaSerializer:
             serialized_changes.append(serialized)
         last_modified = self.delta.last_modified
         if last_modified:
-            last_modified = last_modified.strftime("%Y-%m-%d %H:%M:%S")
+            last_modified = timestamp(last_modified)
         return {
             "changes": serialized_changes,
             "lastModified": last_modified,
@@ -206,9 +211,9 @@ class HistoricalOrderSerializer:
             "quantity": self.instance.quantity,
             "currentSalePrice": self.instance.current_sale_price,
             "deleted": self.instance.deleted,
-            "created": self.instance.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "lastModifiedBy": self.instance.last_modified_by.username,
-            "lastModified": self.instance.last_modified.strftime("%Y-%m-%d %H:%M:%S"),
+            "created": timestamp(self.instance.created_at),
+            "lastModifiedBy": username_from_id(self.instance.last_modified_by_id),
+            "lastModified": timestamp(self.instance.last_modified),
         }
 
 
@@ -257,8 +262,8 @@ class SaleDeltaSerializer:
         serialized_changes = list()
         for change in self.delta.changes:
             if change.field == "last_modified_by":
-                old_username = username_or_none(change.old)
-                new_username = username_or_none(change.new)
+                old_username = username_from_id(change.old)
+                new_username = username_from_id(change.new)
 
                 serialized = {
                     "field": self.field_map.get(change.field, change.field),
@@ -282,7 +287,7 @@ class SaleDeltaSerializer:
             serialized_changes.append(serialized)
         last_modified = self.delta.last_modified
         if last_modified:
-            last_modified = last_modified.strftime("%Y-%m-%d %H:%M:%S")
+            last_modified = timestamp(last_modified)
         return {
             "changes": serialized_changes,
             "lastModified": last_modified,
@@ -308,15 +313,14 @@ class HistoricalSaleSerializer:
             "vendor": self.instance.vendor.name,
             "amountPaid": amount_paid,
             "deleted": self.instance.deleted,
-            "created": self.instance.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "lastModifiedBy": self.instance.last_modified_by.username,
-            "lastModified": self.instance.last_modified.strftime("%Y-%m-%d %H:%M:%S"),
+            "created": timestamp(self.instance.created_at),
+            "lastModifiedBy": username_from_id(self.instance.last_modified_by_id),
+            "lastModified": timestamp(self.instance.last_modified),
         }
 
 
-def username_or_none(id):
-    user = UserAccount.objects.filter(id=id).first()
-    return user.username if user else None
+def username_from_id(id):
+    return username_of(UserAccount.objects.filter(id=id).first())
 
 
 def vendor_or_none(id):

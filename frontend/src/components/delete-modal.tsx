@@ -1,6 +1,7 @@
 'use client';
 
 import { Disclosure } from '@/types';
+import { getServerError } from '@/utils/server-errors';
 import {
   Button,
   Modal,
@@ -11,7 +12,9 @@ import {
 } from "@heroui/react";
 import { UseMutationResult } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
-import React from 'react';
+import { useState } from 'react';
+
+import FormError from './form-error';
 
 type MutationResult = UseMutationResult<
   AxiosResponse<any, any>,
@@ -31,11 +34,26 @@ export default function DeleteModal({
   disclosure,
   mutation,
 }: ModalProps) {
+  const [errorMessage, setErrorMessage] = useState('');
+
+  async function confirmDelete(onClose: () => void) {
+    setErrorMessage('');
+    try {
+      await mutation.mutateAsync(params);
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        getServerError(error)?.message ?? 'Could not delete this. Try again.'
+      );
+    }
+  }
+
   return (
     <Modal
       className='mx-4 flex w-full'
       isOpen={disclosure.isOpen}
       onOpenChange={disclosure.onOpenChange}
+      onClose={() => setErrorMessage('')}
       placement='center'
     >
       <ModalContent>
@@ -45,12 +63,13 @@ export default function DeleteModal({
               Confirm Deletion
             </ModalHeader>
             <ModalBody>
+              <FormError message={errorMessage} />
               <div className='flex justify-center gap-8'>
                 <Button
                   color='default'
                   variant='light'
                   radius='sm'
-                  onPress={disclosure.onClose}
+                  onPress={onClose}
                   isDisabled={mutation.isPending}
                 >
                   Cancel
@@ -60,11 +79,7 @@ export default function DeleteModal({
                   color='danger'
                   isDisabled={mutation.isPending}
                   radius='sm'
-                  onPress={() => {
-                    mutation.mutateAsync(params).then(() => {
-                      onClose();
-                    });
-                  }}
+                  onPress={() => confirmDelete(onClose)}
                 >
                   Delete
                 </Button>

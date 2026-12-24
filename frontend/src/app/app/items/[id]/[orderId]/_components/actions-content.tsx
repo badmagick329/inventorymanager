@@ -1,6 +1,6 @@
 import { DeleteModal } from '@/components';
 import { DELAY_500, ICON_SM } from '@/consts';
-import { DeleteSale } from '@/types';
+import { useDeleteSale } from '@/hooks';
 import { Button, Tooltip, useDisclosure } from "@heroui/react";
 import { Trash } from 'lucide-react';
 
@@ -10,16 +10,15 @@ type ActionsContentProps = {
   rowId: number;
   locationId: string;
   orderId: string;
-  deleteSale: DeleteSale;
 };
 
 export default function ActionsContent({
   rowId,
   locationId,
   orderId,
-  deleteSale,
 }: ActionsContentProps) {
   const disclosure = useDisclosure();
+  const deleteSale = useDeleteSale();
 
   return (
     <div className='flex gap-2'>

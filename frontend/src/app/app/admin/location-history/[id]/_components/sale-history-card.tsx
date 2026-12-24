@@ -1,6 +1,6 @@
 import PriceFieldContent from '@/components/price-field-content';
 import { HistoricalSale } from '@/types';
-import { UTCStringtoLocalDate } from '@/utils';
+import { formatTimestamp } from '@/utils';
 import { Card, CardBody, CardHeader, Divider } from "@heroui/react";
 
 export default function SaleHistoryCard({ sale }: { sale: HistoricalSale }) {
@@ -12,7 +12,7 @@ export default function SaleHistoryCard({ sale }: { sale: HistoricalSale }) {
           <div className='flex gap-2 text-xs text-default-500'>
             <span>{sale.lastModifiedBy}</span>
             <span>
-              {UTCStringtoLocalDate(sale.lastModified).toLocaleString()}
+              {formatTimestamp(sale.lastModified)}
             </span>
           </div>
         </div>

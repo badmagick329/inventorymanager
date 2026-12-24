@@ -5,6 +5,7 @@ from django.urls import reverse
 order_list_url = partial(reverse, "orders")
 order_detail_url = partial(reverse, "order_detail")
 
+from items.serializers.values import timestamp
 from items.tests.factories import (
     item_location_factory,
     order_factory,
@@ -268,6 +269,7 @@ def test_user_can_update_order(
     order = order_factory(location=location)
     api_client.force_authenticate(user=user)
     data = {
+        "lastModified": timestamp(order.last_modified),
         "name": "test order 3",
         "date": "2024-01-01",
         "pricePerItem": 0.5,
@@ -292,6 +294,7 @@ def test_user_without_access_cannot_update_order(
     order = order_factory(location=location)
     api_client.force_authenticate(user=user)
     data = {
+        "lastModified": timestamp(order.last_modified),
         "name": "test order 3",
         "date": "2024-01-01",
         "pricePerItem": 0.5,
@@ -314,6 +317,7 @@ def test_admin_can_update_order(
     order = order_factory(location=location)
     api_client.force_authenticate(user=admin)
     data = {
+        "lastModified": timestamp(order.last_modified),
         "name": "test order 3",
         "date": "2024-01-01",
         "pricePerItem": 0.5,
@@ -343,8 +347,10 @@ def test_order_quantity_cannot_be_less_than_sold_quantity(
     order = order_factory(location=location, quantity=10, user=user)
     vendor, _ = vendor_factory(location=location)
     sale_factory(order=order, vendor=vendor, quantity=5, user=user)
+    order.refresh_from_db()
     api_client.force_authenticate(user=user)
     data = {
+        "lastModified": timestamp(order.last_modified),
         "name": order.name,
         "date": "2024-01-01",
         "pricePerItem": 0.5,

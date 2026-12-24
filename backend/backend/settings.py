@@ -102,32 +102,36 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "%(asctime)s %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "console": {
+            "level": "WARNING",
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "root": {"level": "WARNING", "handlers": ["console"]},
+    "loggers": {
+        "django": {"level": "INFO", "handlers": []},
+    },
+}
+
 if ENABLE_LOGGING:
-    LOGGING = {
-        "version": 1,
-        "filters": {
-            "require_debug_true": {
-                "()": "django.utils.log.RequireDebugTrue",
-            }
-        },
-        "handlers": {
-            "console": {
-                "level": "DEBUG",
-                "filters": ["require_debug_true"],
-                "class": "logging.StreamHandler",
-            },
-            "db_log": {
-                "level": "DEBUG",
-                "class": "logging.FileHandler",
-                "filename": "db.log",
-            },
-        },
-        "loggers": {
-            "django.db.backends": {
-                "level": "DEBUG",
-                "handlers": ["db_log"],
-            }
-        },
+    LOGGING["handlers"]["db_log"] = {
+        "level": "DEBUG",
+        "class": "logging.FileHandler",
+        "filename": "db.log",
+    }
+    LOGGING["loggers"]["django.db.backends"] = {
+        "level": "DEBUG",
+        "handlers": ["db_log"],
     }
 
 # Internationalization
@@ -162,5 +166,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "30/hour",
+        "login": "30/hour",
     },
+    "NUM_PROXIES": 1,
 }
