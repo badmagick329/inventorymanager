@@ -2,3 +2,7 @@ deploy.sh
 
 # Private deployment tools and credentials
 .ignore/
+
+backend/.env*
+backend/db.log
+**/__pycache__

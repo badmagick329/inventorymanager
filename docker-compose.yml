@@ -34,7 +34,7 @@ services:
       OPENAI_COST_GPT_5_6_SOL_OUTPUT_PER_MILLION: "${OPENAI_COST_GPT_5_6_SOL_OUTPUT_PER_MILLION:-30.00}"
     command: sh -c "python3 manage.py migrate &&
       python3 manage.py collectstatic --no-input &&
-      gunicorn backend.wsgi:application --bind 0.0.0.0:${DJANGO_PORT}"
+      gunicorn backend.wsgi:application --bind 0.0.0.0:${DJANGO_PORT} --worker-class gthread --threads 8 --access-logfile -"
     volumes:
       - staticfiles:/usr/src/app/staticfiles
     expose:
